@@ -622,6 +622,22 @@
 
     .modal.open { display: flex; }
 
+    .confirmation-modal { z-index: 60; }
+
+    .modal-card.confirmation-card {
+      width: min(440px, 95vw);
+      height: auto;
+      max-height: 90vh;
+    }
+
+    .confirmation-card h2 { margin: 0; }
+
+    .confirmation-card p {
+      margin: 16px 0 0;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
     .modal-card {
       background: var(--panel);
       border: 3px solid var(--border);
@@ -1063,6 +1079,19 @@
     .command-btn small {
       color: var(--muted);
       font-weight: 400;
+    }
+
+    button {
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    button:not(:disabled):active {
+      transform: translateY(2px);
+      box-shadow: inset 0 3px 7px rgba(23, 19, 17, 0.24);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
     }
 
     .command-config-panel {
