@@ -1,3 +1,17 @@
+/*
+ * Copyright 2026 opamp.info
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
     const CATALOG_FEATURE_ENTRY_POINT = "catalog_service.opamp_integration:register_catalog_feature";
     const CONFIG_SERVICE_FEATURE_ENTRY_POINT = "config_service.opamp_integration:register_config_service_feature";
     const CATALOG_SELECTION_CALLBACK_QUERY = "selection_callback";
@@ -61,6 +75,77 @@
       host_ip: false,
     });
     let modalResizeState = null;
+    const confirmationModal = document.getElementById("confirmationModal");
+    const confirmationMessage = document.getElementById("confirmationMessage");
+    const cancelConfirmationBtn = document.getElementById("cancelConfirmationBtn");
+    const acceptConfirmationBtn = document.getElementById("acceptConfirmationBtn");
+
+    // Show the app confirmation dialog and resolve after the user chooses an action.
+    // message describes the operation; confirmLabel names the button that executes it.
+    function confirmAction(message, confirmLabel) {
+      return new Promise(resolve => {
+        const previousFocus = document.activeElement;
+        confirmationMessage.textContent = message;
+        acceptConfirmationBtn.textContent = confirmLabel;
+        confirmationModal.classList.add("open");
+
+        // Close the dialog, remove listeners, and return focus to a visible control.
+        // accepted is true only when the user chooses the action button.
+        function finishConfirmation(accepted) {
+          confirmationModal.classList.remove("open");
+          cancelConfirmationBtn.removeEventListener("click", cancelConfirmation);
+          acceptConfirmationBtn.removeEventListener("click", acceptConfirmation);
+          confirmationModal.removeEventListener("click", cancelOnBackdrop);
+          document.removeEventListener("keydown", handleConfirmationKeydown, true);
+          if (previousFocus && previousFocus.isConnected && previousFocus.getClientRects().length) {
+            previousFocus.focus();
+          } else if (modal.classList.contains("open")) {
+            document.getElementById("closeModal").focus();
+          } else {
+            globalSettingsBtn.focus();
+          }
+          resolve(accepted);
+        }
+
+        // Cancel the operation when the user chooses Cancel.
+        function cancelConfirmation() { finishConfirmation(false); }
+
+        // Continue the operation when the user chooses the action button.
+        function acceptConfirmation() { finishConfirmation(true); }
+
+        // Treat a click outside the dialog card as a cancellation.
+        // event identifies the clicked element so clicks inside the card are ignored.
+        function cancelOnBackdrop(event) {
+          if (event.target === confirmationModal) cancelConfirmation();
+        }
+
+        // Keep keyboard focus in the dialog and make Escape cancel the operation.
+        // event is captured before the underlying modal handles it.
+        function handleConfirmationKeydown(event) {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            cancelConfirmation();
+          } else if (event.key === "Tab") {
+            const buttons = [cancelConfirmationBtn, acceptConfirmationBtn];
+            const focusedIndex = buttons.indexOf(document.activeElement);
+            if (event.shiftKey && focusedIndex <= 0) {
+              event.preventDefault();
+              acceptConfirmationBtn.focus();
+            } else if (!event.shiftKey && focusedIndex === buttons.length - 1) {
+              event.preventDefault();
+              cancelConfirmationBtn.focus();
+            }
+          }
+        }
+
+        cancelConfirmationBtn.addEventListener("click", cancelConfirmation);
+        acceptConfirmationBtn.addEventListener("click", acceptConfirmation);
+        confirmationModal.addEventListener("click", cancelOnBackdrop);
+        document.addEventListener("keydown", handleConfirmationKeydown, true);
+        cancelConfirmationBtn.focus();
+      });
+    }
 
     function clampValue(value, minValue, maxValue) {
       return Math.min(Math.max(value, minValue), maxValue);
@@ -1919,6 +2004,46 @@
       saveGlobalSettingsBtn.classList.toggle("hidden", tabName === "server-opamp-config");
       if (tabName === "server-opamp-config") {
         void loadServerOpampConfigTab();
+      } else if (tabName === "version") {
+        void loadProviderVersionTab();
+      }
+    }
+
+    async function loadProviderVersionTab() {
+      // Load only the provider's display-safe version and registered plugin summary.
+      if (!providerVersionText || !providerPluginsList) return;
+      providerVersionText.textContent = "Loading version information…";
+      providerPluginsList.textContent = "Loading plugin information…";
+      try {
+        const response = await apiFetch("/api/ui/version");
+        if (!response.ok) throw new Error("Version request failed");
+        const summary = await response.json();
+        providerVersionText.textContent = String(summary.version || "Unknown");
+        providerPluginsList.replaceChildren();
+        const plugins = Array.isArray(summary.plugins) ? summary.plugins : [];
+        plugins.forEach(plugin => {
+          const row = document.createElement("div");
+          row.className = "version-plugin-row";
+          const heading = document.createElement("strong");
+          heading.textContent = `${String(plugin.name || "Plugin")}: ${plugin.available === true ? "Available" : "Unavailable"}`;
+          const description = document.createElement("span");
+          description.textContent = String(plugin.description || "");
+          row.append(heading, description);
+          if (Array.isArray(plugin.commands) && plugin.commands.length > 0) {
+            const commandList = document.createElement("ul");
+            commandList.className = "version-command-list";
+            plugin.commands.forEach(command => {
+              const commandItem = document.createElement("li");
+              commandItem.textContent = `${String(command.name || "Command")} — version ${String(command.version || summary.version || "Unknown")}`;
+              commandList.appendChild(commandItem);
+            });
+            row.appendChild(commandList);
+          }
+          providerPluginsList.appendChild(row);
+        });
+      } catch (error) {
+        providerVersionText.textContent = "Version information unavailable.";
+        providerPluginsList.textContent = "Plugin information unavailable.";
       }
     }
 
@@ -2697,7 +2822,10 @@
         });
         return;
       }
-      const ok = window.confirm(`Queue command "${command}" for client ${target.client_id}?`);
+      const ok = await confirmAction(
+        `Queue command "${command}" for client ${target.client_id}?`,
+        "Queue Command"
+      );
       if (!ok) return;
       const resp = await apiFetch(`/api/clients/${target.client_id}/commands`, {
         method: "POST",
@@ -2778,8 +2906,9 @@
       pairs.push({ key: "source", value: "ui" });
       pairs.push({ key: "requested_at", value: new Date().toISOString() });
 
-      const ok = window.confirm(
-        `Queue custom command "${selectedMeta.displayname}" for client ${target.client_id}?`
+      const ok = await confirmAction(
+        `Queue custom command "${selectedMeta.displayname}" for client ${target.client_id}?`,
+        "Queue Command"
       );
       if (!ok) return;
 
@@ -2942,10 +3071,14 @@
 
     async function removeClient() {
       if (!contextClient) return;
-      const ok = window.confirm(`Remove client ${contextClient.client_id} from the server?`);
-      if (!ok) return;
-      const resp = await apiFetch(`/api/clients/${contextClient.client_id}`, { method: "DELETE" });
+      const target = contextClient;
       hideContextMenu();
+      const ok = await confirmAction(
+        `Remove client ${target.client_id} from the server?`,
+        "Remove Client"
+      );
+      if (!ok) return;
+      const resp = await apiFetch(`/api/clients/${target.client_id}`, { method: "DELETE" });
       if (!resp.ok) {
         window.alert("Failed to remove client.");
         return;
@@ -2955,8 +3088,9 @@
 
     async function requestNewUniqueId(target, options = {}) {
       if (!target) return;
-      const ok = window.confirm(
-        `Issue a new unique ID for client ${target.client_id}?`
+      const ok = await confirmAction(
+        `Issue a new unique ID for client ${target.client_id}?`,
+        "Issue New ID"
       );
       if (!ok) return;
       const resp = await apiFetch(`/api/clients/${target.client_id}/identify`, {
@@ -2992,8 +3126,9 @@
       }
       if (!contextClient) return;
       const target = contextClient;
+      hideContextMenu();
       await requestNewUniqueId(target, {
-        closeContextMenu: true,
+        closeContextMenu: false,
         reopenModal: false,
       });
     }

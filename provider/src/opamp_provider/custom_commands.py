@@ -32,7 +32,11 @@ COMMAND_ID_KEY = "command_id"
 
 
 class CustomCommandABC(ABC):
-    """Own one installed command's validation, request payload, and optional results."""
+    """Own one installed command's validation, request payload, and optional results.
+
+    The optional version property lets an extension report a command-specific
+    version when it differs from its Python distribution version.
+    """
 
     @property
     @abstractmethod
@@ -70,6 +74,11 @@ class CustomCommandABC(ABC):
         """Return parameter metadata displayed by the provider UI."""
         return []
 
+    @property
+    def version(self) -> str | None:
+        """Return an optional command-specific version for the Version tab."""
+        return None
+
 
 class LegacyCustomCommandAdapter(CustomCommandABC):
     """Expose an existing CommandObjectInterface through the new command contract."""
@@ -97,6 +106,14 @@ class LegacyCustomCommandAdapter(CustomCommandABC):
     def description(self) -> str:
         """Preserve the legacy command description."""
         return self._command_type().get_command_description()
+
+    @property
+    def parameter_schema(self) -> list[dict[str, object]]:
+        """Expose user parameters declared by the legacy command, when available."""
+        schema_provider = getattr(self._command_type(), "get_user_parameter_schema", None)
+        if not callable(schema_provider):
+            return []
+        return [dict(parameter) for parameter in schema_provider()]
 
     def validate(self, parameters: dict[str, Any]) -> dict[str, str]:
         """Keep legacy key/value semantics while rejecting structured raw data."""

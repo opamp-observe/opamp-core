@@ -162,6 +162,7 @@
     });
     document.addEventListener("keydown", (event) => {
       if (!modal.classList.contains("open")) return;
+      if (document.getElementById("confirmationModal").classList.contains("open")) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       const targetTag = String(event.target?.tagName || "").toLowerCase();
       if (targetTag === "input" || targetTag === "textarea" || targetTag === "select") {

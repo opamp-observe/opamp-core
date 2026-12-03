@@ -19,13 +19,36 @@ import logging
 import pytest
 
 from opamp_provider import custom_commands
+from opamp_provider.command_implementations.command_nullcommand import CommandNullCommand
 from opamp_provider.command_queue import QueueCommandRequestError, queue_command_from_payload
-from opamp_provider.custom_commands import CustomCommandABC, dispatch_result, queued_message
+from opamp_provider.custom_commands import (
+    CustomCommandABC,
+    LegacyCustomCommandAdapter,
+    dispatch_result,
+    queued_message,
+)
 from opamp_provider.proto import opamp_pb2
 from opamp_provider.state import ClientStore
 
 CAPABILITY = "org.example.scan"
 COMMAND_ID = "network-security-verifier"
+
+
+def test_legacy_adapter_preserves_user_parameter_schema() -> None:
+    """Show a legacy command's editable parameters in installed-command metadata."""
+    adapter = LegacyCustomCommandAdapter(CommandNullCommand)
+    expected_schema = CommandNullCommand().get_user_parameter_schema()
+
+    assert adapter.parameter_schema == expected_schema
+    assert adapter.parameter_schema is not expected_schema
+    assert adapter.parameter_schema[0] is not expected_schema[0]
+
+
+def test_legacy_adapter_without_schema_returns_empty_list(monkeypatch) -> None:
+    """Keep old command types that lack optional schema metadata usable."""
+    monkeypatch.setattr(CommandNullCommand, "get_user_parameter_schema", None)
+
+    assert LegacyCustomCommandAdapter(CommandNullCommand).parameter_schema == []
 
 
 class ScanCommand(CustomCommandABC):
@@ -42,7 +65,6 @@ class ScanCommand(CustomCommandABC):
     def capability(self) -> str:
         """Use one raw reverse-FQDN for request and result."""
         return CAPABILITY
-
     def validate(self, parameters: dict[str, object]) -> str:
         """Require a typed target and reject opaque wire fields."""
         if set(parameters) != {"target"} or not isinstance(parameters["target"], str):
@@ -58,6 +80,11 @@ class ScanCommand(CustomCommandABC):
     def handle_result(self, agent_id: str, message: opamp_pb2.CustomMessage) -> None:
         """Record result attribution from the provider's authenticated client record."""
         self.received.append((agent_id, message.data))
+
+
+def test_custom_command_without_version_has_no_override() -> None:
+    """Allow the Version tab to fall back to distribution or core metadata."""
+    assert ScanCommand().version is None
 
 
 def test_registered_command_requires_agent_capability_and_routes_result(monkeypatch) -> None:
