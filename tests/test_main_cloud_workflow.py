@@ -39,7 +39,7 @@ def test_documentation_only_pushes_omit_build_and_regression_jobs() -> None:
     assert '"quick-references/**"' in push_section
 
 
-def test_workflow_accepts_azure_aws_or_no_cloud_provider() -> None:
+def test_workflow_accepts_azure_aws_oci_or_no_cloud_provider() -> None:
     """Expose the supported deployment modes through one validated control."""
     workflow = _workflow_text()
 
@@ -47,8 +47,8 @@ def test_workflow_accepts_azure_aws_or_no_cloud_provider() -> None:
     assert "DEFAULT_CLOUD_PROVIDER: none" in workflow
     assert "REQUESTED_CLOUD_PROVIDER: ${{ inputs.cloud_provider || 'configured' }}" in workflow
     assert 'cloud_provider="$DEFAULT_CLOUD_PROVIDER"' in workflow
-    assert "azure|aws|none" in workflow
-    assert "CLOUD_PROVIDER must be azure, aws, or none" in workflow
+    assert "azure|aws|oci|none" in workflow
+    assert "CLOUD_PROVIDER must be azure, aws, oci, or none" in workflow
 
 
 def test_provider_jobs_are_mutually_gated_by_selected_output() -> None:
@@ -57,9 +57,11 @@ def test_provider_jobs_are_mutually_gated_by_selected_output() -> None:
 
     assert "deploy_azure:" in workflow
     assert "deploy_aws:" in workflow
+    assert "run_oci_regression:" in workflow
     assert "no_cloud_deployment:" in workflow
     assert "outputs.cloud_provider == 'azure'" in workflow
     assert "outputs.cloud_provider == 'aws'" in workflow
+    assert "outputs.cloud_provider == 'oci'" in workflow
     assert "outputs.cloud_provider == 'none'" in workflow
 
 

@@ -33,6 +33,7 @@ Use these docs for repository builds and deployable artefacts:
 - [Cloud operator guide](../cloud/operator_guide.md) — provider-neutral lifecycle, retained evidence, cleanup, and workflow control.
 - [AWS deployment](../cloud/aws/readme.md) — command-line and GitHub Actions deployment of the two-instance regression environment.
 - [Azure deployment](../cloud/azure/README.md) — ARM deployment of the equivalent two-VM regression environment.
+- [OCI runner](../cloud/oci/readme.md) — Terraform provisioned Always Free ARM runner for the full container regression pack.
 
 Primary repository-wide build outputs now include independent artefacts for:
 
