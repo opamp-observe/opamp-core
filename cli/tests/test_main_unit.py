@@ -2131,6 +2131,38 @@ def test_container_start_action_omits_replace_for_docker(
     assert "--replace" not in argv
 
 
+@pytest.mark.parametrize(
+    ("profile_name", "expected_name"),
+    [
+        (None, "opamp-logstash-local"),
+        ("Full Demo", "opamp-demo-full-demo-logstash-local"),
+    ],
+)
+def test_container_start_action_names_entries_without_explicit_name(
+    tmp_path: Path,
+    profile_name: str | None,
+    expected_name: str,
+) -> None:
+    """A profile entry without a name still creates a discoverable container."""
+    action = container_management.container_start_action_from_entry(
+        {"id": "logstash-local", "image": "logstash:9.5.1"},
+        runtime="/usr/bin/docker",
+        repo_root=tmp_path,
+        profile_name=profile_name,
+        resolve_path_from_repo=lambda raw_path: (tmp_path / raw_path).resolve(),
+        command_text_from_args=cli_main._command_text_from_args,  # type: ignore[attr-defined]
+        background_start_action=cli_main._background_start_action,  # type: ignore[attr-defined]
+        build_exec_env=cli_main._build_exec_env,  # type: ignore[attr-defined]
+        demo_record_prefix=cli_main._demo_record_prefix,  # type: ignore[attr-defined]
+    )
+
+    assert action is not None
+    assert action["argv"][:5] == [
+        "/usr/bin/docker", "run", "--rm", "--name", expected_name,
+    ]
+    assert action["metadata"]["container_name"] == expected_name
+
+
 def test_container_readiness_tcp_supports_host_qualified_port() -> None:
     endpoint = container_management.container_readiness_tcp(["127.0.0.1:15044:5044"])
 

@@ -104,7 +104,7 @@ This mounts:
 ```bash
 mkdir -p ./tmp/test-container-output
 
-docker run --rm -it \
+docker run --rm -it --name opamp-consumer-deployment-test \
   -v "$PWD:/host-assets" \
   -v "$PWD/tests/test-containers/opamp-consumer-deployment/examples:/config" \
   -v "$PWD/tmp/test-container-output:/host-output" \

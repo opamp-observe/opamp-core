@@ -17,7 +17,7 @@ docker build \
   -f tests/test-containers/opamp-cli-standalone-deployment/Dockerfile \
   -t opamp-cli-standalone-deployment:latest \
   .
-docker run --rm \
+docker run --rm --name opamp-cli-standalone-deployment-test \
   -v "$PWD/dist/test-reports/opamp-cli-standalone-deployment:/host-output" \
   opamp-cli-standalone-deployment:latest
 ```

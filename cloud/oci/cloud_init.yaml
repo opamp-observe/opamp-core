@@ -34,7 +34,7 @@ write_files:
 
       [Service]
       Type=oneshot
-      ExecStart=/usr/bin/docker run --privileged --rm tonistiigi/binfmt --install amd64
+      ExecStart=/usr/bin/docker run --privileged --rm --name opamp-binfmt-install tonistiigi/binfmt --install amd64
       RemainAfterExit=yes
 
       [Install]
@@ -64,5 +64,5 @@ runcmd:
   - |
     set -e
     docker compose version
-    test "$(docker run --rm --platform linux/amd64 alpine:3.21 uname -m)" = x86_64
+    test "$(docker run --rm --name opamp-amd64-runtime-check --platform linux/amd64 alpine:3.21 uname -m)" = x86_64
     touch /var/lib/opamp-oci-ready

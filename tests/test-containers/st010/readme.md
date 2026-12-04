@@ -8,7 +8,7 @@ Run from the repository root:
 
 ```bash
 docker build -f tests/test-containers/st010/Dockerfile -t opamp-st010-test .
-docker run --rm \
+docker run --rm --name opamp-st010-test \
   -v "$PWD:/workspace/opamp:ro" \
   -v "$PWD/dist/test-reports/st010:/host-output" \
   opamp-st010-test
