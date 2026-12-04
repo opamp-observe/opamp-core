@@ -35,6 +35,7 @@ on:
           - configured
           - azure
           - aws
+          - oci
           - none
 
 jobs:
@@ -63,9 +64,9 @@ jobs:
           fi
           cloud_provider="${cloud_provider,,}"
           case "$cloud_provider" in
-            azure|aws|none) ;;
+            azure|aws|oci|none) ;;
             *)
-              echo "CLOUD_PROVIDER must be azure, aws, or none; received: $cloud_provider" >&2
+              echo "CLOUD_PROVIDER must be azure, aws, oci, or none; received: $cloud_provider" >&2
               exit 1
               ;;
           esac
@@ -403,6 +404,101 @@ jobs:
             cat "$upload_manifest" >&2
           fi
           exit "$failure_exit_code"
+
+  run_oci_regression:
+    runs-on: [self-hosted, Linux, ARM64, opamp-oci]
+    timeout-minutes: 360
+    needs:
+      - select_cloud_provider
+      - build
+    if: needs.select_cloud_provider.outputs.cloud_provider == 'oci'
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          checkout_auth_header="$(
+            printf 'x-access-token:%s' "$GITHUB_TOKEN" \
+              | python3 -c 'import base64, sys; print(base64.b64encode(sys.stdin.buffer.read()).decode())'
+          )"
+          if [[ -d "$GITHUB_WORKSPACE/.git" ]]; then
+            git -C "$GITHUB_WORKSPACE" remote set-url origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          else
+            git init --initial-branch=main "$GITHUB_WORKSPACE"
+            git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          fi
+          git -C "$GITHUB_WORKSPACE" \
+            -c http.https://github.com/.extraheader="AUTHORIZATION: basic $checkout_auth_header" \
+            fetch --depth=1 origin "$GITHUB_SHA"
+          git -C "$GITHUB_WORKSPACE" checkout --force FETCH_HEAD
+          git -C "$GITHUB_WORKSPACE" clean -ffdx
+
+      - name: Verify OCI runner dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          docker info >/dev/null
+          docker compose version
+          docker run --rm --platform linux/amd64 alpine:3.21 uname -m | grep -qx x86_64
+          python3 --version
+
+      - name: Run every OCI regression scenario
+        id: oci_regression
+        shell: bash
+        env:
+          OCI_REGRESSION_ONLY: ${{ vars.OCI_REGRESSION_ONLY }}
+          OCI_REGRESSION_SKIP: ${{ vars.OCI_REGRESSION_SKIP }}
+        run: |
+          set -uo pipefail
+          regression_arguments=(--continue-on-failure)
+          for test_id in $OCI_REGRESSION_ONLY; do
+            regression_arguments+=(--only "$test_id")
+          done
+          for test_id in $OCI_REGRESSION_SKIP; do
+            regression_arguments+=(--skip "$test_id")
+          done
+          set +e
+          python3 tests/test-containers/run_regression_pack.py "${regression_arguments[@]}"
+          regression_exit_code=$?
+          set -e
+          echo "exit_code=$regression_exit_code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Summarize OCI regression
+        if: always() && steps.oci_regression.outputs.exit_code != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          regression_report="dist/test-reports/regression-pack/regression-pack-results.md"
+          if [[ -f "$regression_report" ]]; then
+            cat "$regression_report" >> "$GITHUB_STEP_SUMMARY"
+            cat "$regression_report"
+          else
+            echo "OCI regression did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Retain OCI evidence on the runner
+        if: always() && steps.oci_regression.outputs.exit_code != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d dist/test-reports ]]; then
+            evidence_directory="/opt/opamp-runner/results"
+            evidence_archive="$evidence_directory/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+            mkdir -p "$evidence_directory"
+            tar -C dist -czf "$evidence_archive" test-reports
+            echo "OCI evidence archive on runner: \`$evidence_archive\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Fail when OCI regression failed
+        if: always() && steps.oci_regression.outputs.exit_code != '' && steps.oci_regression.outputs.exit_code != '0'
+        shell: bash
+        run: exit "${{ steps.oci_regression.outputs.exit_code }}"
 
   no_cloud_deployment:
     runs-on: ubuntu-latest

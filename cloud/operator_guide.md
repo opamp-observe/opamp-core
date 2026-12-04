@@ -234,6 +234,12 @@ or storage account and `--dry-run` to verify a transfer before running it.
 
 ## Main workflow cloud control
 
+OCI mode uses a Terraform-provisioned Always Free ARM64 GitHub runner to run
+the complete container regression pack. Its provisioning and enrollment are
+documented in the [OCI runner guide](oci/readme.md). Set `CLOUD_PROVIDER=oci`
+or choose `oci` at manual dispatch after the runner is online. The optional
+`OCI_REGRESSION_ONLY` and `OCI_REGRESSION_SKIP` variables select scenario IDs.
+
 `.github/workflows/main_fluent-opamp.yml` uses the `CLOUD_PROVIDER` GitHub
 repository variable to select deployment behavior for pushes to `main`:
 
@@ -241,10 +247,11 @@ repository variable to select deployment behavior for pushes to `main`:
 |---|---|
 | `azure` | Deploy the existing `fluent-opamp` Azure Web App |
 | `aws` | Deploy the AWS CloudFormation regression environment and run the retained regression flow |
+| `oci` | Run the full container regression pack on the pre-enrolled OCI runner |
 | `none` | Complete the build without requesting cloud credentials |
 | unset | Use the build-only `none` flow for pushes and manual `configured` runs |
 
-A manual workflow run can select `azure`, `aws`, or `none` directly. Selecting
+A manual workflow run can select `azure`, `aws`, `oci`, or `none` directly. Selecting
 `configured` applies the repository variable when it exists and otherwise
 performs the build-only `none` flow.
 

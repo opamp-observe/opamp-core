@@ -90,6 +90,11 @@ the report tree beneath a new hyphen-separated UTC timestamp folder name. Add
 operator guide](../../cloud/operator_guide.md#regression-evidence) for the
 storage layout and failure behavior.
 
+The [OCI runner](../../cloud/oci/readme.md) runs this same complete pack from
+the main workflow when `cloud_provider=oci` is selected. It archives detailed
+evidence on the runner VM and writes the Markdown report to the GitHub job
+summary.
+
 ## Troubleshooting Lessons
 
 Start with `dist/test-reports/regression-pack/regression-pack-results.md`.
