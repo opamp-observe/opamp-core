@@ -224,6 +224,13 @@
           "default": true,
           "x-ui-section": "Custom Config Values"
         },
+        "allow_custom_responses": {
+          "type": "boolean",
+          "title": "Allow custom command responses",
+          "description": "Send a custom response when the handler supports it and the server advertises its capability.",
+          "default": false,
+          "x-ui-section": "Custom Config Values"
+        },
         "preserve_previous_config": {
           "type": "boolean",
           "title": "Preserve replaced configuration",
