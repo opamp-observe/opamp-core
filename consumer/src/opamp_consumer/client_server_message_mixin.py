@@ -465,6 +465,18 @@ class ServerMessageHandlingMixin:
             "received %s server custom capabilities", len(self._server_custom_capabilities)
         )
 
+    def can_send_custom_response(self, capability: str) -> bool:
+        """Check consumer configuration and server agreement for a custom response.
+
+        Args:
+            capability: Reverse-FQDN of the command that produced the response.
+        """
+        return (
+            bool(self.config.allow_custom_capabilities)
+            and bool(self.config.allow_custom_responses)
+            and capability in self._server_custom_capabilities
+        )
+
     def handle_custom_message(self, custom_message: opamp_pb2.CustomMessage) -> None:
         """Route a custom message to its handler and execute it against this client.
 
@@ -556,17 +568,41 @@ class ServerMessageHandlingMixin:
             return
         if mode != EXECUTION_SYNC:
             raise AgentException(f"Invalid custom handler execution mode: {mode}")
-        self._accept_custom_handler_result(handler.execute(cast("OpAMPClientInterface", self)))
+        self._accept_custom_handler_result(
+            handler, handler.execute(cast("OpAMPClientInterface", self))
+        )
 
     def _accept_custom_handler_result(
-        self, result: opamp_pb2.CustomMessage | CommandException | None
+        self,
+        handler: CustomMessageHandlerInterface,
+        result: opamp_pb2.CustomMessage | CommandException | None,
     ) -> None:
-        """Queue a completed result or propagate a handler failure."""
+        """Queue a response only when consumer, server, and handler allow it.
+
+        Args:
+            handler: Implementation that executed the inbound custom command.
+            result: Optional custom response or execution failure from the handler.
+        """
         if isinstance(result, CommandException):
             raise AgentException(str(result))
         if result is not None:
             if not isinstance(result, opamp_pb2.CustomMessage):
                 raise AgentException("Custom handler returned an invalid result type")
+            capability = str(result.capability or "").strip()
+            response_allowed = (
+                self.can_send_custom_response(capability)
+                and bool(getattr(handler, "supports_response", False))
+                and capability == handler.get_reverse_fqdn()
+            )
+            if not response_allowed:
+                logging.getLogger(__name__).debug(
+                    "custom response suppressed capability=%s consumer=%s handler=%s server=%s",
+                    capability,
+                    self.config.allow_custom_responses,
+                    getattr(handler, "supports_response", False),
+                    capability in self._server_custom_capabilities,
+                )
+                return
             try:
                 self._custom_result_queue.enqueue(result)
             except OverflowError as error:
@@ -580,6 +616,6 @@ class ServerMessageHandlingMixin:
         """Run blocking third-party work off the event loop and accept its response."""
         try:
             result = await asyncio.to_thread(handler.execute, cast("OpAMPClientInterface", self))
-            self._accept_custom_handler_result(result)
+            self._accept_custom_handler_result(handler, result)
         except Exception:  # pylint: disable=broad-exception-caught
             logging.getLogger(__name__).exception("Asynchronous custom handler failed")
