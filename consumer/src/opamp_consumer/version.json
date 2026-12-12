@@ -1,10 +1,10 @@
 {
   "component": "consumer",
-  "effective_label": "v0.7.14",
-  "generated_at_utc": "2026-12-12T14:56:44+00:00",
-  "git_commit": "31ecbdd751b8",
-  "git_commit_date": "2026-12-12T14:54:19Z",
-  "git_commit_date_friendly": "12 Dec 2026 14:54:19 UTC+00:00",
+  "effective_label": "v0.7.15",
+  "generated_at_utc": "2026-12-12T14:57:09+00:00",
+  "git_commit": "a27c15d66e3b",
+  "git_commit_date": "2026-12-12T14:56:43Z",
+  "git_commit_date_friendly": "12 Dec 2026 14:56:43 UTC+00:00",
   "git_label": "v0.7",
-  "version": "v0.7.14 31ecbdd751b8 (12 Dec 2026 14:54:19 UTC+00:00)"
+  "version": "v0.7.15 a27c15d66e3b (12 Dec 2026 14:56:43 UTC+00:00)"
 }
