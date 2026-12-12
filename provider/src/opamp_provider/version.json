@@ -1,10 +1,10 @@
 {
   "component": "server",
-  "effective_label": "v0.7.13",
-  "generated_at_utc": "2026-12-12T14:54:20+00:00",
-  "git_commit": "23e4815d220e",
-  "git_commit_date": "2026-12-12T14:51:37Z",
-  "git_commit_date_friendly": "12 Dec 2026 14:51:37 UTC+00:00",
+  "effective_label": "v0.7.14",
+  "generated_at_utc": "2026-12-12T14:56:44+00:00",
+  "git_commit": "31ecbdd751b8",
+  "git_commit_date": "2026-12-12T14:54:19Z",
+  "git_commit_date_friendly": "12 Dec 2026 14:54:19 UTC+00:00",
   "git_label": "v0.7",
-  "version": "v0.7.13 23e4815d220e (12 Dec 2026 14:51:37 UTC+00:00)"
+  "version": "v0.7.14 31ecbdd751b8 (12 Dec 2026 14:54:19 UTC+00:00)"
 }
