@@ -1,10 +1,10 @@
 {
   "component": "consumer-sim",
-  "effective_label": "v0.7.9",
-  "generated_at_utc": "2026-12-04T08:22:36+00:00",
-  "git_commit": "f8398a85b25b",
-  "git_commit_date": "2026-12-03T20:53:51Z",
-  "git_commit_date_friendly": "03 Dec 2026 20:53:51 UTC+00:00",
+  "effective_label": "v0.7.17",
+  "generated_at_utc": "2026-12-12T14:59:00+00:00",
+  "git_commit": "166f93ff1e1b",
+  "git_commit_date": "2026-12-12T14:58:14Z",
+  "git_commit_date_friendly": "12 Dec 2026 14:58:14 UTC+00:00",
   "git_label": "v0.7",
-  "version": "v0.7.9 f8398a85b25b (03 Dec 2026 20:53:51 UTC+00:00)"
+  "version": "v0.7.17 166f93ff1e1b (12 Dec 2026 14:58:14 UTC+00:00)"
 }
