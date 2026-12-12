@@ -50,6 +50,7 @@ Common fields from the default `config/opamp.json` that are covered there includ
 - `consumer.full_update_controller`
 - `consumer.full_update_controller_type`
 - `consumer.allow_custom_capabilities`
+- `consumer.allow_custom_responses`
 - `consumer.agent_capabilities`
 - `consumer.preserve_previous_config`
 

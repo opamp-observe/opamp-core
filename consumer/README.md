@@ -215,6 +215,7 @@ That guide includes:
     },
     "full_update_controller_type": "SentCount",
     "allow_custom_capabilities": true,
+    "allow_custom_responses": true,
     "agent_capabilities": [
       "AcceptsRemoteConfig",
       "ReportsHeartbeat"
@@ -256,6 +257,7 @@ That guide includes:
 | `consumer.idp-grant-type` | string | No | OAuth grant type for `idp` mode. Default `client_credentials`. | `"client_credentials"` |
 | `consumer.log_agent_api_responses` | boolean | No | Enables verbose logging of local API responses. | `false` |
 | `consumer.allow_custom_capabilities` | boolean | No | Enables publishing/discovery of custom capabilities. | `true` |
+| `consumer.allow_custom_responses` | boolean | No | Allows a handler result in `AgentToServer.custom_message` when the handler supports responses and the server advertises its capability. Defaults to `false`; `OPAMP_CONSUMER_ALLOW_CUSTOM_RESPONSES` overrides this setting. | `true` |
 | `consumer.custom_handler_execution_modes` | object | No | Trusted local reverse-FQDN to `sync` or `async` map. Existing handlers default to `sync`; use `async` for blocking scan work. | `{"org.example.scan":"async"}` |
 | `consumer.agent_capabilities` | integer, string, or array[string] | No | Optional capability enable list or mask. Configured values are merged with the mandatory capabilities, deduplicated, then intersected with the concrete client's supported-capability list. Unsupported configured values are warned and ignored. | `["AcceptsRemoteConfig","ReportsHeartbeat"]` |
 | `consumer.preserve_previous_config` | boolean | No | When `true`, an existing remote-config target file is renamed to `.replaced_yyyy-mm-dd--hh-mm-ss` before the new content is written. | `false` |
@@ -269,11 +271,17 @@ class through the `opamp_consumer.custom_handlers` entry-point group. Discovery
 requires `allow_custom_capabilities=true` and advertises the raw reverse-FQDN.
 The local `custom_handler_execution_modes` map selects `async` for blocking work;
 the handler then runs in a worker and returns an optional `CustomMessage` to the
-consumer coordinator. `sync` is the default for existing handlers. Completed
-results enter a bounded queue and join normal `AgentToServer` messages one at a
-time, preserving instance UID and sequence number. HTTP uses the next scheduled
-poll; WebSocket completion starts another exchange. Transport failure keeps the
-result for retry. Handlers must return results rather than call `send` directly.
+consumer coordinator. `sync` is the default for existing handlers. A handler
+declares `supports_response = True` to enable its result path. Results are queued
+only when `allow_custom_responses` is enabled and the server advertised the same
+custom capability. Completed results enter a bounded queue and join normal
+`AgentToServer` messages one at a time, preserving instance UID and sequence
+number. The base handler builds JSON data with `Command-received` (the decoded
+command object), `Command-executed-dtg` (completion time in Unix milliseconds),
+and `Command-result` (an object). Handlers may override `build_command_result()`.
+HTTP uses the next scheduled poll; WebSocket completion starts another exchange.
+Transport failure keeps the result for retry. Handlers must return results rather
+than call `send` directly.
 
 For example, a separately built wheel can declare:
 
