@@ -16,11 +16,19 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 
 import pytest
 
-from opamp_consumer.custom_handlers.handler_interface import CustomMessageHandlerInterface
+from opamp_consumer.custom_handlers.handler_interface import (
+    COMMAND_EXECUTED_DTG_KEY,
+    COMMAND_RECEIVED_KEY,
+    COMMAND_RESULT_KEY,
+    PAYLOAD_ACTION_KEY,
+    RESULT_DATA_KEY,
+    CustomMessageHandlerInterface,
+)
 from opamp_consumer.custom_handlers.registry import build_factory_lookup
 from opamp_consumer.custom_handlers.result_queue import CustomResultQueue
 from opamp_consumer.exceptions import AgentException
@@ -28,6 +36,9 @@ from opamp_consumer.fluentbit import client
 from opamp_consumer.proto import opamp_pb2
 
 CAPABILITY = "org.example.scan"
+OVERRIDE_RESULT_KEY = "processed"
+EXECUTED_AT_NANOSECONDS = 1_700_000_000_123_456_789
+EXECUTED_AT_MILLISECONDS = 1_700_000_000_123
 
 
 class _ScanHandler(CustomMessageHandlerInterface):
@@ -35,6 +46,7 @@ class _ScanHandler(CustomMessageHandlerInterface):
 
     started = threading.Event()
     release = threading.Event()
+    supports_response = True  # Test handler is capable of returning a result.
 
     def set_client_data(self, data) -> None:
         """Accept client data from the factory."""
@@ -106,6 +118,7 @@ def test_async_mode_keeps_event_loop_responsive() -> None:
         _ScanHandler.release.clear()
         instance = client.OpAMPClient("http://localhost")
         instance.config.allow_custom_capabilities = True
+        instance.config.allow_custom_responses = True
         instance.config.custom_handler_execution_modes = {CAPABILITY: "async"}
         instance._custom_handler_lookup = {CAPABILITY: _ScanHandler}
         instance.handle_custom_capabilities(opamp_pb2.CustomCapabilities(capabilities=[CAPABILITY]))
@@ -115,7 +128,8 @@ def test_async_mode_keeps_event_loop_responsive() -> None:
         assert instance._custom_result_queue.peek() is None
         _ScanHandler.release.set()
         await asyncio.gather(*instance._custom_handler_tasks)
-        assert instance._custom_result_queue.peek().data == b"done"
+        result_data = json.loads(instance._custom_result_queue.peek().data)
+        assert result_data[COMMAND_RESULT_KEY] == {RESULT_DATA_KEY: "done"}
 
     asyncio.run(scenario())
 
@@ -172,7 +186,11 @@ def test_duplicate_installed_handler_capability_is_rejected(monkeypatch, tmp_pat
 
 def test_chatops_failure_is_queued_without_direct_transport_send(monkeypatch) -> None:
     """A legacy handler's failure takes the normal result queue path."""
-    from opamp_consumer.custom_handlers.chatops_command import ChatOpsCommand
+    from opamp_consumer.custom_handlers.chatops_command import (
+        CHATOPS_TAG_KEY,
+        HTTP_CODE_KEY,
+        ChatOpsCommand,
+    )
 
     monkeypatch.setattr(
         "opamp_consumer.custom_handlers.chatops_command.httpx.post",
@@ -180,6 +198,7 @@ def test_chatops_failure_is_queued_without_direct_transport_send(monkeypatch) ->
     )
     instance = client.OpAMPClient("http://localhost")
     instance.config.allow_custom_capabilities = True
+    instance.config.allow_custom_responses = True
     capability = ChatOpsCommand().get_fqdn()
     instance._custom_handler_lookup = {capability: ChatOpsCommand}
     instance.handle_custom_capabilities(opamp_pb2.CustomCapabilities(capabilities=[capability]))
@@ -191,6 +210,98 @@ def test_chatops_failure_is_queued_without_direct_transport_send(monkeypatch) ->
     assert result is not None
     assert result.capability == capability
     assert result.type == "failure"
+    result_data = json.loads(result.data)
+    assert result_data[COMMAND_RECEIVED_KEY] == {
+        PAYLOAD_ACTION_KEY: "run", CHATOPS_TAG_KEY: "events"
+    }
+    assert isinstance(result_data[COMMAND_EXECUTED_DTG_KEY], int)
+    assert result_data[COMMAND_RESULT_KEY][HTTP_CODE_KEY] == "500"
+
+
+def test_successful_handler_builds_empty_result_response(monkeypatch) -> None:
+    """An allowed command still reports its execution when its action returns None."""
+    from opamp_consumer.custom_handlers.chatops_command import ChatOpsCommand
+
+    monkeypatch.setattr(
+        "opamp_consumer.custom_handlers.chatops_command.httpx.post",
+        lambda *_args, **_kwargs: type("Response", (), {"status_code": 200, "text": "ok"})(),
+    )
+    instance = client.OpAMPClient("http://localhost")
+    instance.config.allow_custom_capabilities = True
+    instance.config.allow_custom_responses = True
+    capability = ChatOpsCommand().get_fqdn()
+    instance._custom_handler_lookup = {capability: ChatOpsCommand}
+    instance.handle_custom_capabilities(
+        opamp_pb2.CustomCapabilities(capabilities=[capability])
+    )
+    instance.handle_custom_message(
+        opamp_pb2.CustomMessage(capability=capability, type="request", data=b'{}')
+    )
+    result = instance._custom_result_queue.peek()
+    assert result is not None
+    assert result.type == "result"
+    result_data = json.loads(result.data)
+    assert result_data[COMMAND_RECEIVED_KEY] == {}
+    assert isinstance(result_data[COMMAND_EXECUTED_DTG_KEY], int)
+    assert result_data[COMMAND_RESULT_KEY] == {}
+
+
+def test_handler_can_override_command_result_object() -> None:
+    """A command can customize its result without rebuilding the response envelope."""
+    class OverrideHandler(_ScanHandler):
+        """Produce a command-specific result object for this test."""
+
+        def execute_action(self, action: str, opamp_client) -> dict[str, object]:
+            """Return action data for the shared response builder.
+
+            Args:
+                action: Name decoded from the inbound command.
+                opamp_client: Client that received the custom command.
+            """
+            return {OVERRIDE_RESULT_KEY: False}
+
+        def build_command_result(self, action_result) -> dict[str, object]:
+            """Override only the result section of the response.
+
+            Args:
+                action_result: Data returned by execute_action.
+            """
+            return {OVERRIDE_RESULT_KEY: True}
+
+    instance = client.OpAMPClient("http://localhost")
+    instance.config.allow_custom_capabilities = True
+    instance.config.allow_custom_responses = True
+    instance._custom_handler_lookup = {CAPABILITY: OverrideHandler}
+    instance.handle_custom_capabilities(
+        opamp_pb2.CustomCapabilities(capabilities=[CAPABILITY])
+    )
+    instance.handle_custom_message(
+        opamp_pb2.CustomMessage(capability=CAPABILITY, type="request", data=b'{}')
+    )
+    response_data = json.loads(instance._custom_result_queue.peek().data)
+    assert response_data[COMMAND_RESULT_KEY] == {OVERRIDE_RESULT_KEY: True}
+
+
+def test_command_execution_timestamp_uses_unix_milliseconds(monkeypatch) -> None:
+    """The base handler reports completion time with millisecond precision."""
+    monkeypatch.setattr(
+        "opamp_consumer.custom_handlers.handler_interface.time.time_ns",
+        lambda: EXECUTED_AT_NANOSECONDS,
+    )
+    assert _ScanHandler().build_command_executed_dtg() == EXECUTED_AT_MILLISECONDS
+
+
+def test_non_object_command_body_yields_empty_received_object() -> None:
+    """Malformed and non-object inbound JSON retain the required object shape."""
+    handler = _ScanHandler()
+    handler.set_custom_message_handler(
+        opamp_pb2.CustomMessage(capability=CAPABILITY, data=b"not-json")
+    )
+    assert handler.build_command_received() == {}
+    handler.set_custom_message_handler(
+        opamp_pb2.CustomMessage(capability=CAPABILITY, data=b"[1, 2]")
+    )
+    assert handler.build_command_received() == {}
 
 
 def test_server_capability_agreement_blocks_unadvertised_requests() -> None:
@@ -205,11 +316,71 @@ def test_server_capability_agreement_blocks_unadvertised_requests() -> None:
         ))
 
 
+@pytest.mark.parametrize(
+    (
+        "custom_capabilities_enabled",
+        "consumer_enabled",
+        "server_advertised",
+        "handler_enabled",
+        "expected_response",
+    ),
+    [
+        (False, True, True, True, False),
+        (True, False, True, True, False),
+        (True, True, False, True, False),
+        (True, True, True, False, False),
+        (True, True, True, True, True),
+    ],
+)
+def test_custom_response_requires_all_parties(
+    custom_capabilities_enabled: bool,
+    consumer_enabled: bool,
+    server_advertised: bool,
+    handler_enabled: bool,
+    expected_response: bool,
+) -> None:
+    """Only a configured consumer, capable handler, and agreeing server send results."""
+    instance = client.OpAMPClient("http://localhost")
+    instance.config.allow_custom_capabilities = custom_capabilities_enabled
+    instance.config.allow_custom_responses = consumer_enabled
+    if server_advertised:
+        instance.handle_custom_capabilities(
+            opamp_pb2.CustomCapabilities(capabilities=[CAPABILITY])
+        )
+    handler = _ScanHandler()
+    handler.supports_response = handler_enabled
+    instance._accept_custom_handler_result(
+        handler,
+        opamp_pb2.CustomMessage(capability=CAPABILITY, type="result", data=b"done"),
+    )
+    assert (instance._custom_result_queue.peek() is not None) is expected_response
+
+
+def test_custom_response_rejects_handler_capability_mismatch() -> None:
+    """A handler cannot put a result for a different capability on the wire."""
+    instance = client.OpAMPClient("http://localhost")
+    instance.config.allow_custom_capabilities = True
+    instance.config.allow_custom_responses = True
+    instance.handle_custom_capabilities(
+        opamp_pb2.CustomCapabilities(capabilities=[CAPABILITY, "org.example.other"])
+    )
+    instance._accept_custom_handler_result(
+        _ScanHandler(),
+        opamp_pb2.CustomMessage(capability="org.example.other", type="result"),
+    )
+    assert instance._custom_result_queue.peek() is None
+
+
 def test_websocket_completion_sends_ready_results_in_order() -> None:
     """Completed results wake an immediate exchange and drain in queue order."""
     async def scenario() -> None:
         instance = client.OpAMPClient("http://localhost")
         instance.config.transport = "websocket"
+        instance.config.allow_custom_capabilities = True
+        instance.config.allow_custom_responses = True
+        instance.handle_custom_capabilities(
+            opamp_pb2.CustomCapabilities(capabilities=[CAPABILITY])
+        )
         observed: list[bytes] = []
 
         async def send_websocket(message: opamp_pb2.AgentToServer) -> opamp_pb2.ServerToAgent:
@@ -217,10 +388,10 @@ def test_websocket_completion_sends_ready_results_in_order() -> None:
             return opamp_pb2.ServerToAgent(instance_uid=instance.data.uid_instance)
 
         instance.send_websocket = send_websocket
-        instance._accept_custom_handler_result(opamp_pb2.CustomMessage(
+        instance._accept_custom_handler_result(_ScanHandler(), opamp_pb2.CustomMessage(
             capability=CAPABILITY, type="result", data=b"first"
         ))
-        instance._accept_custom_handler_result(opamp_pb2.CustomMessage(
+        instance._accept_custom_handler_result(_ScanHandler(), opamp_pb2.CustomMessage(
             capability=CAPABILITY, type="result", data=b"second"
         ))
         await instance._custom_result_send_task

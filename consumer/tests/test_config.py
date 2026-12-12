@@ -428,6 +428,35 @@ def test_allow_custom_capabilities_true_when_configured(
     assert loaded.allow_custom_capabilities is True
 
 
+def test_custom_responses_default_off_and_environment_overrides_config(
+    tmp_path, monkeypatch
+) -> None:
+    """Response emission is opt-in and its environment setting takes precedence."""
+    raw = _base_consumer_config()
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv(consumer_config.ENV_OPAMP_CONFIG_PATH, str(config_path))
+    monkeypatch.delenv(consumer_config.ENV_ALLOW_CUSTOM_RESPONSES, raising=False)
+    assert consumer_config.load_config().allow_custom_responses is False
+
+    raw["consumer"][consumer_config.CFG_ALLOW_CUSTOM_RESPONSES] = True
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    assert consumer_config.load_config().allow_custom_responses is True
+
+    monkeypatch.setenv(consumer_config.ENV_ALLOW_CUSTOM_RESPONSES, "false")
+    assert consumer_config.load_config().allow_custom_responses is False
+    assert consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    ).allow_custom_responses is False
+
+
 def test_custom_handler_execution_modes_load_and_reject_invalid_values(
     tmp_path, monkeypatch
 ) -> None:
