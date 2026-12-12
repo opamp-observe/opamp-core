@@ -24,6 +24,7 @@ import pytest
 import opamp_consumer.client_bootstrap as client_bootstrap
 import opamp_consumer.elastic_agent.client as elastic_agent_client
 import opamp_consumer.elastic_heartbeat.client as elastic_heartbeat_client
+import opamp_consumer.fluentbit.client as fluentbit_client
 import opamp_consumer.fluentd.client as fluentd_client
 import opamp_consumer.simulator.client as simulator_client
 from opamp_consumer.config import ConsumerConfig
@@ -137,16 +138,6 @@ def _exercise_main_until_help(
     return captured
 
 
-def test_fluentd_startup_logs_banner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fluentd startup should emit the common banner."""
-    _exercise_main_until_help(
-        monkeypatch,
-        module=fluentd_client,
-        service_type="fluentd",
-        runtime_name="consumer",
-    )
-
-
 def test_simulator_startup_logs_banner(monkeypatch: pytest.MonkeyPatch) -> None:
     """Simulator startup should emit the common banner."""
     _exercise_main_until_help(
@@ -177,12 +168,21 @@ def test_elastic_heartbeat_startup_logs_banner(monkeypatch: pytest.MonkeyPatch) 
     )
 
 
-def test_default_fluentbit_startup_logs_banner(
+@pytest.mark.parametrize(
+    ("agent_module", "service_type"),
+    [
+        (fluentbit_client, "fluentbit"),
+        (fluentd_client, "fluentd"),
+    ],
+)
+def test_supervisor_startup_logs_banner(
     monkeypatch: pytest.MonkeyPatch,
+    agent_module: Any,
+    service_type: str,
 ) -> None:
-    """The shared default bootstrap used by Fluent Bit should emit the banner."""
+    """Both supervised agents should emit the banner from the shared bootstrap."""
     args = argparse.Namespace(config_path="consumer/opamp.json", help=True)
-    config = _banner_config("fluentbit")
+    config = _banner_config(service_type)
     captured: dict[str, object] = {}
 
     class _Parser:
@@ -203,7 +203,7 @@ def test_default_fluentbit_startup_logs_banner(
     monkeypatch.setattr(
         client_bootstrap,
         "configure_logging_for_config",
-        lambda _config: logging.getLogger("fluentbit-test"),
+        lambda _config: logging.getLogger(f"{service_type}-test"),
     )
     monkeypatch.setattr(
         client_bootstrap,
@@ -225,12 +225,7 @@ def test_default_fluentbit_startup_logs_banner(
         lambda **_kwargs: True,
     )
 
-    client_bootstrap.run_default_client_main(
-        client_class=object,
-        config_parameters_payload_builder=lambda _config: {},
-        load_agent_config_fn=lambda runtime_config: runtime_config,
-        localhost_base="http://localhost",
-    )
+    agent_module.main()
 
     assert captured["config"] is config
     assert captured["runtime_name"] == "consumer"

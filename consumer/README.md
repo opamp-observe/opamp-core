@@ -236,6 +236,9 @@ That guide includes:
 | `consumer.server_url` | string | Yes (`--server-url`) | OpAMP provider base URL. | `"http://localhost"` |
 | `consumer.server_port` | integer | Yes (`--server-port`) | Optional port hint used by startup logic. | `4320` |
 | `consumer.agent_config_path` | string | Yes (`--agent-config-path`) | Path to agent config file loaded by consumer. | `"./fluent-bit.conf"` |
+| `consumer.agent_executable_path` | string | No | Optional shared supervisor executable fallback. `OPAMP_AGENT_EXECUTABLE_PATH` overrides it. Supports `${NAME}` and `%NAME%` environment references. | `"${OPAMP_AGENT_BASE_PATH}/fluentbit/bin/fluent-bit"` |
+| `consumer.fluentbit.executable_path` | string | No | Fluent Bit executable path or `PATH` command. Environment override: `OPAMP_FLUENTBIT_EXECUTABLE_PATH`. | `"${OPAMP_AGENT_BASE_PATH}/fluentbit/bin/fluent-bit"` |
+| `consumer.fluentd.executable_path` | string | No | Fluentd executable path or `PATH` command. Environment override: `OPAMP_FLUENTD_EXECUTABLE_PATH`. | `"${OPAMP_AGENT_BASE_PATH}/fluentd/bin/fluentd"` |
 | `consumer.agent_additional_params` | array[string] | Yes (`--agent-additional-params`) | Extra args passed to the launched agent process. | `["-R"]` |
 | `consumer.processTracking` | string | No | Process lifecycle strategy: `Supervisor` or `Observer`. Defaults to `Supervisor`. | `"Supervisor"` |
 | `consumer.processDetectionRegex` | string | No | Required when `processTracking=Observer`; regex used to detect/attach to an already-running process. | `"fluent-bit\\s+-c"` |
@@ -265,6 +268,22 @@ That guide includes:
 | `consumer.service_namespace` | string | No | Reported service namespace in agent description. | `"FluentBitNS"` |
 | `consumer.client_status_port` | integer | No | Local status polling port. If unset, parsed from agent config `http_port`. | `2020` |
 | `consumer.chat_ops_port` | integer | No | Local ChatOps port used by custom command handler. Defaults to `8888` when unset. | `8888` |
+
+Executable paths can share an installation base. For example, set
+`OPAMP_AGENT_BASE_PATH=D:\dev-tools`, then use
+`"${OPAMP_AGENT_BASE_PATH}/vector/bin/vector.exe"` in
+`consumer.vector.executable_path`, with the corresponding subpath for Elastic
+Agent or Elastic Heartbeat. Fluent Bit and Fluentd use the same plugin block
+shape: `consumer.fluentbit.executable_path` or
+`consumer.fluentd.executable_path`. Both also accept their specific environment
+overrides, `OPAMP_FLUENTBIT_EXECUTABLE_PATH` and
+`OPAMP_FLUENTD_EXECUTABLE_PATH`. The shared `consumer.agent_executable_path`
+and `OPAMP_AGENT_EXECUTABLE_PATH` remain fallback settings for shared supervisor
+clients. For Fluent Bit and Fluentd the precedence is plugin environment,
+shared environment, plugin JSON, shared JSON, then the default `PATH` command.
+References are expanded before absolute or config-relative path resolution.
+An unset or empty referenced variable causes configuration loading to fail with
+its name in the error. A bare executable name still uses `PATH`.
 
 Installed custom handlers may register a concrete `CustomMessageHandlerInterface`
 class through the `opamp_consumer.custom_handlers` entry-point group. Discovery
@@ -467,6 +486,11 @@ See [consumer/docs/plugins/vector.md](docs/plugins/vector.md) for plugin-specifi
 ## Fluentd Consumer
 
 An alternate concrete consumer implementation is available for Fluentd use cases.
+Fluentd and Fluent Bit use the same CLI bootstrap and supervised process
+lifecycle: load the consumer settings, parse the agent config, validate the
+status port and server URL, launch the configured executable, then start OpAMP
+reporting and heartbeat polling. Each retains its own agent config parser,
+status endpoints, and reload behavior.
 
 - Module entrypoint: `python -m opamp_consumer.fluentd.client`
 

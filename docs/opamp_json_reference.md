@@ -45,6 +45,9 @@ Common fields from the default `config/opamp.json` that are covered there includ
 - `consumer.tls`
 - `consumer.server-authorization`
 - `consumer.agent_config_path`
+- `consumer.agent_executable_path`
+- `consumer.fluentbit.executable_path`
+- `consumer.fluentd.executable_path`
 - `consumer.agent_additional_params`
 - `consumer.heartbeat_frequency`
 - `consumer.full_update_controller`

@@ -13,6 +13,9 @@
     "agent_additional_params": [],
     "heartbeat_frequency": 5,
     "service_type": "vector",
+    "vector": {
+      "executable_path": "${OPAMP_AGENT_BASE_PATH}/vector/bin/vector.exe"
+    },
     "full_update_controller": {
       "fullResendAfter": 1
     },

@@ -18,6 +18,8 @@ from pathlib import Path
 from opamp_suite import __version__
 
 PYPROJECT_PATH = Path(__file__).resolve().parents[1] / "pyproject.toml"
+PROJECT_KEY = "project"
+VERSION_KEY = "version"
 EXPECTED_RUNTIME_PROFILES = {
     "all",
     "catalog",
@@ -32,7 +34,8 @@ EXPECTED_RUNTIME_PROFILES = {
 
 def test_package_version_matches_release_profile() -> None:
     """Verify the importable package exposes the profile release version."""
-    assert __version__ == "0.7.0"
+    metadata = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+    assert __version__ == metadata[PROJECT_KEY][VERSION_KEY]
 
 
 def test_runtime_installation_profiles_are_declared() -> None:

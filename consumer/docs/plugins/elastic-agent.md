@@ -62,6 +62,12 @@ opamp-consumer --config-path ./opamp.json
 | `consumer.processDetectionRegex` | Recommended | Used to discover an existing foreground `elastic-agent run` process when needed. |
 | `consumer.agent_capabilities` | No | Supports `AcceptsRemoteConfig`, `ReportsEffectiveConfig`, and `ReportsHeartbeat` in addition to mandatory capabilities. |
 
+`consumer.elastic_agent.executable_path` accepts `${NAME}` and `%NAME%`
+environment references. For example, set `OPAMP_AGENT_BASE_PATH` and use
+`"${OPAMP_AGENT_BASE_PATH}/elastic-agent/bin/elastic-agent"`. An unset referenced
+variable is reported during configuration loading. The plugin-specific
+`OPAMP_ELASTIC_AGENT_EXECUTABLE_PATH` override takes precedence.
+
 ## Required Elastic Agent Monitoring Config
 
 The Elastic Agent YAML must enable the local monitoring HTTP API:

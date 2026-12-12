@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import pathlib
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import metadata
@@ -27,6 +29,12 @@ PLUGIN_CONFIG_HOOK_NAME = "process_consumer_config"
 CFG_SERVICE_TYPE = "service_type"
 CFG_CONSUMER_PLUGIN_ENTRY_POINT = "entry_point"
 CFG_CONSUMER_PLUGIN_ENABLED = "enabled"
+CFG_AGENT_EXECUTABLE_PATH = "agent_executable_path"
+CFG_PLUGIN_EXECUTABLE_PATH = "executable_path"
+ENV_AGENT_EXECUTABLE_PATH = "OPAMP_AGENT_EXECUTABLE_PATH"
+EXECUTABLE_ENV_REFERENCE = re.compile(
+    r"\$\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|%(?P<percent>[A-Za-z_][A-Za-z0-9_]*)%"
+)
 
 
 @dataclass(frozen=True)
@@ -97,20 +105,67 @@ def resolve_optional_executable_from_config(
         config_path: Path to the config file that owns relative paths.
 
     Returns:
-        None for blank values, a bare command unchanged for PATH lookup, or an
-        absolute executable path resolved relative to the config file.
+        None for blank values, a bare command unchanged for PATH lookup, or a
+        path resolved against the config file when relative. Environment references
+        use ${NAME} or %NAME% and must be defined.
     """
     normalized_value = str(raw_value).strip() if raw_value is not None else ""
     if not normalized_value:
         return None
+    has_environment_reference = bool(EXECUTABLE_ENV_REFERENCE.search(normalized_value))
+
+    def replace_environment_reference(match: re.Match[str]) -> str:
+        """Replace one reference with its environment value.
+
+        Args:
+            match: Regular-expression match containing the referenced name.
+        """
+        variable_name = match.group("braced") or match.group("percent")
+        environment_value = os.environ.get(variable_name)
+        if not environment_value:
+            raise ValueError(f"executable path environment variable {variable_name} is not set")
+        return environment_value
+
+    normalized_value = EXECUTABLE_ENV_REFERENCE.sub(
+        replace_environment_reference, normalized_value
+    )
     if not looks_like_executable_path(normalized_value):
         return normalized_value
     if pathlib.PureWindowsPath(normalized_value).is_absolute():
+        if has_environment_reference and os.name == "nt":
+            return str(pathlib.Path(normalized_value))
         return normalized_value
     return resolve_optional_path_from_config(
         raw_value=normalized_value,
         config_path=config_path,
     )
+
+
+def resolve_shared_supervisor_executable_config(
+    context: ConsumerPluginConfigContext,
+    *,
+    environment_variable: str,
+) -> dict[str, Any]:
+    """Resolve a supervisor plugin's executable with environment precedence.
+
+    Args:
+        context: Selected plugin section and owning config file.
+        environment_variable: Plugin-specific executable override name.
+    """
+    if environment_variable in os.environ:
+        raw_value = os.environ[environment_variable]
+    elif ENV_AGENT_EXECUTABLE_PATH in os.environ:
+        return {}
+    else:
+        raw_value = context.raw_section.get(CFG_PLUGIN_EXECUTABLE_PATH)
+    if raw_value is None:
+        return {}
+    return {
+        CFG_AGENT_EXECUTABLE_PATH: resolve_optional_executable_from_config(
+            raw_value=raw_value,
+            config_path=context.config_path,
+        )
+    }
 
 
 def _normalize_service_type(value: object) -> str:

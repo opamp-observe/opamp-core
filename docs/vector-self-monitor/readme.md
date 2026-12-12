@@ -12,6 +12,12 @@ Vector exposes its own runtime metrics with the `internal_metrics` source. The d
 ## Run Locally
 
 The Windows Vector binary is expected at `D:\dev-tools\vector\bin\vector.exe`.
+The OpAMP consumer config uses `OPAMP_AGENT_BASE_PATH` as the shared agent
+installation directory. Set it to `D:\dev-tools` before starting the CLI demo:
+
+```powershell
+$env:OPAMP_AGENT_BASE_PATH = 'D:\dev-tools'
+```
 
 ```powershell
 New-Item -ItemType Directory -Force docs/vector-self-monitor/vector-data

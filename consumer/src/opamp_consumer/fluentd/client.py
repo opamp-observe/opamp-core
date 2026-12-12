@@ -14,15 +14,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import pathlib
 import re
 import sys
 import time
-import traceback
-import tracemalloc
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -38,17 +35,7 @@ from opamp_consumer.abstract_client import (
     _config_parameters_payload,
     resolve_service_instance_id_template,
 )
-from opamp_consumer.client_bootstrap import (
-    build_common_cli_parser,
-    configure_logging_for_config,
-    configure_observability_for_config,
-    load_config_from_cli_args,
-    log_runtime_config_path,
-    maybe_print_cli_config,
-    maybe_print_config_help,
-    run_client,
-    validate_runtime_server_config,
-)
+from opamp_consumer.client_bootstrap import run_default_client_main
 from opamp_consumer.config import CFG_AGENT_CONFIG_PATH, ConsumerConfig
 from opamp_consumer.config_metadata import (
     CONFIG_METADATA_KEY_AGENT_DESCRIPTION,
@@ -56,18 +43,23 @@ from opamp_consumer.config_metadata import (
     ConfigMetadata,
 )
 from opamp_consumer.fluentd.config_metadata import extract_fluentd_config_metadata
+from opamp_consumer.plugin_config import (
+    ConsumerPluginConfigContext,
+    resolve_shared_supervisor_executable_config,
+)
 from opamp_consumer.proto import opamp_pb2
 from opamp_consumer.reporting_flag import ReportingFlag
-from opamp_consumer.startup_banner import log_consumer_startup_banner
 
 FLUENTD_CMD = "fluentd"  # Executable used to launch Fluentd.
+ENV_FLUENTD_EXECUTABLE_PATH = "OPAMP_FLUENTD_EXECUTABLE_PATH"
 FLUENTD_CONFIG_FLAG = "-c"  # CLI flag for Fluentd config file path.
+FLUENTD_SERVICE_NAME = "opamp-consumer-fluentd"
 VALUE_AGENT_TYPE_FLUENTD = "Fluentd"  # Agent type value reported in AgentDescription.
 KEY_FLUENTD_PORT = "port"  # Fluentd monitor-agent config key for HTTP port.
 KEY_FLUENTD_BIND = "bind"  # Fluentd monitor-agent config key for listen/bind host.
 KEY_FLUENTD_RPC_ENDPOINT = "rpc_endpoint"
 VALUE_MONITOR_AGENT_TYPE = "monitor_agent"  # Fluentd source @type used for monitor endpoint.
-VALUE_BIND_ANY_IPV4 = "0.0.0.0"  # Fluentd bind value meaning all interfaces.
+VALUE_BIND_ANY_IPV4 = "0.0.0.0"  # noqa: S104 - parsed listener value
 VALUE_LOOPBACK_IPV4 = "127.0.0.1"  # Loopback host used when bind is 0.0.0.0.
 FLUENTD_CONFIG_API_PATH = "/api/config.json"  # monitor_agent runtime config endpoint.
 FLUENTD_PLUGINS_API_PATH = "/api/plugins.json"  # monitor_agent endpoint exposing plugin health.
@@ -96,6 +88,18 @@ _COMMENT_KV = re.compile(
     re.IGNORECASE,
 )
 _YAML_KEY_VALUE = re.compile(r"^\s*(?P<key>@?type|bind|port)\s*:\s*(?P<value>.+?)\s*$")
+
+
+def process_consumer_config(context: ConsumerPluginConfigContext) -> dict[str, Any]:
+    """Resolve the Fluentd executable from its plugin config block.
+
+    Args:
+        context: Fluentd settings and owning consumer config path.
+    """
+    return resolve_shared_supervisor_executable_config(
+        context,
+        environment_variable=ENV_FLUENTD_EXECUTABLE_PATH,
+    )
 
 
 def _apply_fluentd_comment(
@@ -856,68 +860,18 @@ class FluentdOpAMPClient(AbstractOpAMPClient):
 
 
 def main() -> None:
-    """Run Fluentd bootstrap with monitor_agent-aware config processing.
+    """Start Fluentd through the shared supervisor bootstrap.
 
-    Why implementation-specific: config parsing must derive monitor_agent
-    bind/port before runtime validation and heartbeat polling.
+    The Fluentd loader extracts monitor_agent settings before validation and launch.
     """
-    try:
-        tracemalloc.start()
-        parser = build_common_cli_parser()
-        args = parser.parse_args()
-        if maybe_print_cli_config(args=args):
-            return
-        config = load_config_from_cli_args(args)
-        logger = configure_logging_for_config(config)
-        consumer_config_path = log_runtime_config_path(
-            logger=logger,
-            runtime_name="consumer",
-            config_path=getattr(args, "config_path", None),
-        )
-        log_consumer_startup_banner(
-            logger=logger,
-            config=config,
-            runtime_name="consumer",
-            consumer_config_path=consumer_config_path,
-        )
-
-        if maybe_print_config_help(
-            args=args,
-            config=config,
-            config_parameters_payload_builder=_config_parameters_payload,
-        ):
-            return
-
-        config = load_fluentd_config(config)
-        config = validate_runtime_server_config(
-            config=config,
-            localhost_base=LOCALHOST_BASE,
-            missing_status_port_error="client_status_port not found in Fluentd config",
-        )
-        configure_observability_for_config(
-            config=config,
-            default_service_name="opamp-consumer-fluentd",
-        )
-        if config.server_url is None:
-            raise ValueError("validated runtime config missing server_url")
-        if config.client_status_port is None:
-            raise ValueError("validated runtime config missing client_status_port")
-        client_status_port = int(config.client_status_port)
-
-        logger.debug("setting up OpAMP Fluentd client")
-        client = FluentdOpAMPClient(config.server_url, config)
-        client.launch_agent_process()
-        client.add_agent_version(client_status_port)
-        logger.info("introducing fluentd client to server")
-        asyncio.run(run_client(client))
-        asyncio.run(client._heartbeat_loop(client_status_port))
-        client.terminate_agent_process()
-    except KeyboardInterrupt as keyboard_interrupt:
-        print("... bzzzz keyboard\n %s", keyboard_interrupt)
-    except SystemExit as system_exit:
-        print("... bzzzz brutal exit\n %s", system_exit)
-    except Exception as err:
-        print("... Fluentd bzzzzzzzzzzz \n %s \n %s", err, traceback.format_exc())
+    run_default_client_main(
+        client_class=FluentdOpAMPClient,
+        config_parameters_payload_builder=_config_parameters_payload,
+        load_agent_config_fn=load_fluentd_config,
+        localhost_base=LOCALHOST_BASE,
+        agent_name=VALUE_AGENT_TYPE_FLUENTD,
+        default_service_name=FLUENTD_SERVICE_NAME,
+    )
 
 if __name__ == "__main__":
     main()

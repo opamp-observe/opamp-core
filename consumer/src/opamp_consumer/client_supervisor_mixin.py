@@ -57,7 +57,8 @@ class ClientSupervisorMixin(_BaseClientProcessLifecycle):
             )
             hot_deploy_flag = ""
         raw_command = [
-            self._owner._runtime_agent_command,
+            getattr(self._owner.config, "agent_executable_path", None)
+            or self._owner._runtime_agent_command,
             *(self._owner.config.agent_additional_params or []),
             *([hot_deploy_flag] if hot_deploy_flag else []),
             self._owner._runtime_config_flag,
@@ -73,7 +74,7 @@ class ClientSupervisorMixin(_BaseClientProcessLifecycle):
             command = self._resolve_launch_command(raw_command)
             logger.debug("Resolved runtime command: %s", command)
             with self._owner.data.process_lock:
-                process_response: subprocess.Popen[bytes] = subprocess.Popen(command)
+                process_response: subprocess.Popen[bytes] = subprocess.Popen(command)  # noqa: S603
                 self._owner.data.agent_process = process_response
                 self._owner.data.observed_process_pid = None
                 self._owner.data.launched_at = time.time_ns()

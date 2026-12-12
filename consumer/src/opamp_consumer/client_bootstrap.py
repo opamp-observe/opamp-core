@@ -30,14 +30,13 @@ import uuid
 from collections.abc import Callable
 from urllib.parse import urlsplit, urlunsplit
 
-from opamp_consumer.agent_config_exception import AgentConfigException
-from shared.observability import configure_process_observability
-from shared.opamp_config import UTF8_ENCODING
-
 from opamp_consumer import config as consumer_config
+from opamp_consumer.agent_config_exception import AgentConfigException
 from opamp_consumer.config import CFG_AGENT_CONFIG_PATH, ConsumerConfig
 from opamp_consumer.proto import opamp_pb2
 from opamp_consumer.startup_banner import log_consumer_startup_banner
+from shared.observability import configure_process_observability
+from shared.opamp_config import UTF8_ENCODING
 
 KEY_AGENT_DESCRIPTION = "agent_description"  # Comment key carrying free-form agent description.
 KEY_CONFIG_VERSION_COMMENT = (
@@ -498,8 +497,19 @@ def run_default_client_main(
     config_parameters_payload_builder: Callable[[ConsumerConfig], dict[str, object]],
     load_agent_config_fn: Callable[[ConsumerConfig], ConsumerConfig],
     localhost_base: str,
+    agent_name: str = "Fluent Bit",
+    default_service_name: str = "opamp-consumer-fluentbit",
 ) -> None:
-    """Run the default Fluent Bit-backed client CLI bootstrap flow."""
+    """Start a supervised agent through the common consumer CLI flow.
+
+    Args:
+        client_class: Agent-specific OpAMP client implementation.
+        config_parameters_payload_builder: Builder for CLI configuration help.
+        load_agent_config_fn: Parser for the selected agent's configuration file.
+        localhost_base: Base URL used when only a server port is configured.
+        agent_name: Human-readable agent name for launch diagnostics.
+        default_service_name: Observability name when config has no service name.
+    """
     try:
         tracemalloc.start()
         parser = build_common_cli_parser()
@@ -527,28 +537,29 @@ def run_default_client_main(
         ):
             return
 
-        logger.info("about to process FLB config")
+        logger.debug("processing %s config", agent_name)
         config = load_agent_config_fn(config)
         config = validate_runtime_server_config(
             config=config,
             localhost_base=localhost_base,
-            missing_status_port_error="client_status_port not found in Fluent Bit config",
+            missing_status_port_error=f"client_status_port not found in {agent_name} config",
         )
         configure_observability_for_config(
             config=config,
-            default_service_name="opamp-consumer-fluentbit",
+            default_service_name=default_service_name,
         )
 
-        logger.debug(msg="setting up OpAMP")
+        logger.debug("setting up OpAMP %s client", agent_name)
         client = client_class(config.server_url, config)
 
         client.launch_agent_process()
-        client.add_agent_version(config.client_status_port)
+        client_status_port = int(config.client_status_port)
+        client.add_agent_version(client_status_port)
 
-        logger.info("introducing self to server")
+        logger.info("introducing %s client to server", agent_name)
         asyncio.run(run_client(client))
 
-        asyncio.run(client._heartbeat_loop(config.client_status_port))
+        asyncio.run(client._heartbeat_loop(client_status_port))
         client.terminate_agent_process()
 
     except KeyboardInterrupt as keyboard_interrupt:
