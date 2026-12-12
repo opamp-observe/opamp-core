@@ -251,6 +251,13 @@ repository variable to select deployment behavior for pushes to `main`:
 | `none` | Complete the build without requesting cloud credentials |
 | unset | Use the build-only `none` flow for pushes and manual `configured` runs |
 
+To run regression on the local GitHub runner instead of AWS, set
+`CLOUD_PROVIDER=none` and dispatch the reviewed commit through the private CI
+workflow. The [local runner guide](../docs/dev/local_runner.md) gives the
+runner start command, `regression-pack` dispatch command, and artifact retrieval
+steps. The local runner is registered to `opamp-private-ci`, so this public
+workflow cannot select it directly.
+
 A manual workflow run can select `azure`, `aws`, `oci`, or `none` directly. Selecting
 `configured` applies the repository variable when it exists and otherwise
 performs the build-only `none` flow.
