@@ -88,6 +88,7 @@ Common fields from the default `config/opamp.json` that are covered there includ
 - `provider.opamp-use-authorization`
 - `provider.ui-use-authorization`
 - `provider.state_persistence`
+- `provider.opamp_message_log`
 
 `provider.latest_docs_url` controls the redirect target behind `GET /doc-set`, which is the route used by
 the UI `Latest docs` links.
