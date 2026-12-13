@@ -11,7 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Shared git-derived version metadata helpers used by developer tooling."""
+"""Shared package release and Git provenance metadata helpers."""
 
 from __future__ import annotations
 
@@ -19,17 +19,30 @@ import argparse
 import json
 import re
 import subprocess
-from datetime import datetime, timezone
+import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 
+COMPONENT_SERVER = "server"
+COMPONENT_BROKER = "broker"
+COMPONENT_CONSUMER = "consumer"
+COMPONENT_CONSUMER_SIM = "consumer-sim"
+KEY_PROJECT = "project"
+KEY_VERSION = "version"
 COMPONENT_VERSION_TARGETS: dict[str, str] = {
-    "server": "provider/src/opamp_provider/version.json",
-    "broker": "agent_broker/opamp_broker/version.json",
-    "consumer": "consumer/src/opamp_consumer/version.json",
-    "consumer-sim": "consumer-sim/version.json",
+    COMPONENT_SERVER: "provider/src/opamp_provider/version.json",
+    COMPONENT_BROKER: "agent_broker/opamp_broker/version.json",
+    COMPONENT_CONSUMER: "consumer/src/opamp_consumer/version.json",
+    COMPONENT_CONSUMER_SIM: "consumer-sim/version.json",
+}
+COMPONENT_PACKAGE_METADATA_PATHS: dict[str, str] = {
+    COMPONENT_SERVER: "provider/pyproject.toml",
+    COMPONENT_BROKER: "agent_broker/pyproject.toml",
+    COMPONENT_CONSUMER: "consumer/pyproject.toml",
+    COMPONENT_CONSUMER_SIM: "consumer-sim/pyproject.toml",
 }
 SECONDARY_COMPONENT_VERSION_TARGETS: dict[str, tuple[str, ...]] = {
-    "consumer-sim": ("consumer-sim/src/opamp_consumer_sim/version.json",),
+    COMPONENT_CONSUMER_SIM: ("consumer-sim/src/opamp_consumer_sim/version.json",),
 }
 UNKNOWN_VALUE = "unknown"
 SEMVER_LABEL_PATTERN = re.compile(
@@ -67,7 +80,7 @@ def _resolve_git_commit_date(repo_root: Path) -> str:
     commit_date = _run_git_command(repo_root, ["show", "-s", "--format=%cI", "HEAD"])
     if commit_date:
         return commit_date
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _resolve_latest_git_label(repo_root: Path) -> str:
@@ -109,12 +122,44 @@ def _resolve_commits_since_label(repo_root: Path, label: str) -> int:
         return 0
 
 
-def _resolve_effective_label(label: str, *, commits_since_label: int = 0) -> str:
+def _resolve_effective_label(
+    label: str,
+    *,
+    commits_since_label: int = 0,
+    package_version: str | None = None,
+) -> str:
+    """Use the package release version, retaining tag-based labels for legacy callers.
+
+    Args:
+        label: Latest reachable Git tag.
+        commits_since_label: Commit distance used by legacy tag-based labels.
+        package_version: Component package version, when available.
+    """
+    if package_version:
+        return package_version
     patch_delta = max(0, int(commits_since_label)) + 1
     bumped = _increment_patch_semver_label(label, patch_delta=patch_delta)
     if bumped is not None:
         return bumped
     return str(label or "").strip()
+
+
+def _read_package_version(repo_root: Path, component: str) -> str:
+    """Read one component's release version from its package metadata.
+
+    Args:
+        repo_root: Root containing the component packages.
+        component: Component key from the version target mapping.
+    """
+    metadata_path = repo_root / COMPONENT_PACKAGE_METADATA_PATHS[component]
+    metadata = tomllib.loads(metadata_path.read_text(encoding="utf-8"))
+    project = metadata.get(KEY_PROJECT)
+    if not isinstance(project, dict):
+        raise ValueError(f"package metadata has no project section: {metadata_path}")
+    package_version = str(project.get(KEY_VERSION) or "").strip()
+    if not package_version:
+        raise ValueError(f"package metadata has no version: {metadata_path}")
+    return package_version
 
 
 def _parse_iso_datetime(value: str) -> datetime | None:
@@ -149,11 +194,20 @@ def _build_version_payload(
     commit: str,
     commit_date: str,
     label: str,
-    commits_since_label: int,
+    package_version: str,
 ) -> dict[str, str]:
+    """Build Git provenance metadata with the component's release version.
+
+    Args:
+        component: Component identifier written to the payload.
+        commit: Git revision identifying the source checkout.
+        commit_date: Commit timestamp in ISO format.
+        label: Latest reachable Git tag retained as provenance.
+        package_version: Release version declared by the component package.
+    """
     effective_label = _resolve_effective_label(
         label,
-        commits_since_label=commits_since_label,
+        package_version=package_version,
     )
     commit_date_friendly = _friendly_datetime_text(commit_date)
     version_text = _build_version_text(
@@ -169,7 +223,7 @@ def _build_version_payload(
         "git_commit_date": commit_date,
         "git_commit_date_friendly": commit_date_friendly,
         "version": version_text,
-        "generated_at_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "generated_at_utc": datetime.now(UTC).replace(microsecond=0).isoformat(),
     }
 
 
@@ -179,9 +233,9 @@ def _write_json(path: Path, payload: dict[str, str]) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the CLI parser for refreshing git-derived version metadata."""
+    """Build the CLI parser for refreshing component version metadata."""
     parser = argparse.ArgumentParser(
-        description="Generate component version metadata from git HEAD."
+        description="Generate component release and Git provenance metadata."
     )
     parser.add_argument(
         "--repo-root",
@@ -204,7 +258,6 @@ def main(argv: list[str] | None = None) -> int:
     commit = _resolve_git_commit(repo_root)
     commit_date = _resolve_git_commit_date(repo_root)
     label = _resolve_latest_git_label(repo_root)
-    commits_since_label = _resolve_commits_since_label(repo_root, label)
 
     for component, relative_target in COMPONENT_VERSION_TARGETS.items():
         target_path = repo_root / relative_target
@@ -213,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
             commit=commit,
             commit_date=commit_date,
             label=label,
-            commits_since_label=commits_since_label,
+            package_version=_read_package_version(repo_root, component),
         )
         _write_json(target_path, payload)
         if not args.quiet:

@@ -173,7 +173,7 @@ opamp-cli dev-containers
 `dev-version-bump` increments each configured component's minor version when no version is given.
 It also updates first-party dependency pins, the CLI's packaged `version.json`, and the configured
 `uv.lock` files. The command validates all targets before writing and restores changed files if lock
-generation fails. Git-derived component `version.json` files are refreshed by the version metadata
+generation fails. Component `version.json` files with Git provenance are refreshed by the version metadata
 generator during pre-commit and packaging.
 
 Development regression tests:
