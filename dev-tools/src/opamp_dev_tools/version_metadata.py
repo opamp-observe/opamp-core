@@ -29,6 +29,13 @@ COMPONENT_CONSUMER = "consumer"
 COMPONENT_CONSUMER_SIM = "consumer-sim"
 KEY_PROJECT = "project"
 KEY_VERSION = "version"
+KEY_COMPONENT = "component"
+KEY_GIT_LABEL = "git_label"
+KEY_EFFECTIVE_LABEL = "effective_label"
+KEY_GIT_COMMIT = "git_commit"
+KEY_GIT_COMMIT_DATE = "git_commit_date"
+KEY_GIT_COMMIT_DATE_FRIENDLY = "git_commit_date_friendly"
+KEY_GENERATED_AT_UTC = "generated_at_utc"
 COMPONENT_VERSION_TARGETS: dict[str, str] = {
     COMPONENT_SERVER: "provider/src/opamp_provider/version.json",
     COMPONENT_BROKER: "agent_broker/opamp_broker/version.json",
@@ -216,14 +223,14 @@ def _build_version_payload(
         commit_date_friendly=commit_date_friendly,
     )
     return {
-        "component": component,
-        "git_label": label,
-        "effective_label": effective_label,
-        "git_commit": commit,
-        "git_commit_date": commit_date,
-        "git_commit_date_friendly": commit_date_friendly,
-        "version": version_text,
-        "generated_at_utc": datetime.now(UTC).replace(microsecond=0).isoformat(),
+        KEY_COMPONENT: component,
+        KEY_GIT_LABEL: label,
+        KEY_EFFECTIVE_LABEL: effective_label,
+        KEY_GIT_COMMIT: commit,
+        KEY_GIT_COMMIT_DATE: commit_date,
+        KEY_GIT_COMMIT_DATE_FRIENDLY: commit_date_friendly,
+        KEY_VERSION: version_text,
+        KEY_GENERATED_AT_UTC: datetime.now(UTC).replace(microsecond=0).isoformat(),
     }
 
 
