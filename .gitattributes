@@ -11,3 +11,4 @@
 # limitations under the License.
 
 *.sh text eol=lf
+.githooks/pre-commit text eol=lf

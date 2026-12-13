@@ -15,14 +15,28 @@
 from __future__ import annotations
 
 import json
+import re
 from importlib import resources
+from pathlib import Path
 
 from opamp_cli import component_version
+
+PYPROJECT_PATH = Path(__file__).resolve().parents[1] / "pyproject.toml"
+PROJECT_VERSION_PATTERN = re.compile(r'^version = "(?P<version>\d+\.\d+\.\d+)"$', re.MULTILINE)
+KEY_EFFECTIVE_LABEL = "effective_label"
+
+
+def _package_version() -> str:
+    """Read the release version declared by the CLI package metadata."""
+    metadata_text = PYPROJECT_PATH.read_text(encoding="utf-8")
+    version_match = PROJECT_VERSION_PATTERN.search(metadata_text)
+    assert version_match is not None
+    return version_match.group("version")
 
 
 def test_component_version_text_reads_packaged_resource() -> None:
     """Packaged metadata should be returned for the CLI version surface."""
-    assert component_version.component_version_text() == "0.7.0"
+    assert component_version.component_version_text() == _package_version()
 
 
 def test_cli_version_label_matches_package_version() -> None:
@@ -31,7 +45,8 @@ def test_cli_version_label_matches_package_version() -> None:
         encoding="utf-8"
     )
     payload = json.loads(resource_text)
-    assert payload["effective_label"] == payload["version"]
+    assert payload[KEY_EFFECTIVE_LABEL] == payload[component_version.KEY_VERSION]
+    assert payload[component_version.KEY_VERSION] == _package_version()
 
 
 def test_component_version_text_falls_back_for_invalid_json(monkeypatch) -> None:

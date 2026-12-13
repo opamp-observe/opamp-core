@@ -23,6 +23,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from opamp_cli import component_version
+
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
@@ -100,7 +102,7 @@ def test_version_command_prints_packaged_version() -> None:
     completed = _run_cli("--version")
 
     assert completed.returncode == 0
-    assert completed.stdout.strip() == "opamp-cli 0.7.0"
+    assert completed.stdout.strip() == f"opamp-cli {component_version.component_version_text()}"
 
 
 def test_status_command_reports_runtime_paths() -> None:

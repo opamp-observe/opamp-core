@@ -23,6 +23,7 @@ Generated files:
 - `agent_broker/opamp_broker/version.json`
 - `consumer/src/opamp_consumer/version.json`
 - `consumer-sim/version.json`
+- `consumer-sim/src/opamp_consumer_sim/version.json`
 
 The generator script is:
 
@@ -30,7 +31,7 @@ The generator script is:
 
 ## Shared-core note
 
-Version generation logic is centralized in one place (`scripts/update_component_versions.py`) and feeds all service `version.json` files.
+Git-derived version generation is centralized in one place (`scripts/update_component_versions.py`) and feeds all service `version.json` files. The CLI's packaged `cli/src/opamp_cli/version.json` carries its semantic package version and is updated with `cli/pyproject.toml` by version bump tooling.
 
 Runtime loading remains component-local (`component_version.py` in each service) to preserve packaging boundaries:
 
