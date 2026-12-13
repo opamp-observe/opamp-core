@@ -13,12 +13,16 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
+from opamp_provider import component_features
 from opamp_provider.component_features import (
+    register_provider_component_entries,
     resolve_provider_component_entries,
     ui_menu_items_from_component_entries,
 )
+from shared.opamp_config import ComponentEntryPoint
 
 CLIENT_CONFIG_GENERATOR_ENTRY_POINT = (
     "client_config_generator_service.opamp_integration:register_client_config_generator_feature"
@@ -127,3 +131,68 @@ def test_default_provider_config_includes_client_config_generator() -> None:
         for item in configured_entries
     )
     assert "client_config_generator" in payload[OPAMP_KEY]
+
+
+def test_menu_excludes_configured_feature_that_did_not_register() -> None:
+    """Keep a missing optional plugin out of the provider's Feature menu."""
+    entries = [
+        ComponentEntryPoint(
+            entry_point=CLIENT_CONFIG_GENERATOR_ENTRY_POINT,
+            label=CLIENT_CONFIG_GENERATOR_LABEL,
+            url=CLIENT_CONFIG_GENERATOR_URL,
+        ),
+        ComponentEntryPoint(entry_point="pkg.available:register", label="Available", url="/available"),
+    ]
+
+    menu_items = ui_menu_items_from_component_entries(
+        entries,
+        registered_entry_points=["pkg.available:register"],
+    )
+
+    assert [item.label for item in menu_items] == ["Available"]
+
+
+def test_registration_continues_after_optional_component_failure(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """Register available features even when an earlier optional plugin fails."""
+    entries = [
+        ComponentEntryPoint(entry_point="pkg.missing:register"),
+        ComponentEntryPoint(entry_point="pkg.available:register"),
+        ComponentEntryPoint(entry_point="pkg.available:register"),
+    ]
+
+    def configured_entries(*, config_path: Path) -> list[ComponentEntryPoint]:
+        """Return test entries for any config path without reading a file.
+
+        Args:
+            config_path: Ignored path supplied by the provider registration helper.
+        """
+        del config_path
+        return entries
+
+    def register_one_component(app, *, entries):
+        """Simulate an import failure for the first configured component.
+
+        Args:
+            app: Ignored host application.
+            entries: The single component selected for registration.
+        """
+        del app
+        entry_point = entries[0].entry_point
+        if entry_point == "pkg.missing:register":
+            raise ImportError(entry_point)
+        return [entry_point]
+
+    monkeypatch.setattr(component_features, "resolve_provider_component_entries", configured_entries)
+    monkeypatch.setattr(component_features, "register_component_entry_points", register_one_component)
+
+    registered, configured = register_provider_component_entries(
+        app=object(),
+        config_path=tmp_path / "opamp.json",
+        logger=logging.getLogger(__name__),
+    )
+
+    assert registered == ["pkg.available:register"]
+    assert configured == entries

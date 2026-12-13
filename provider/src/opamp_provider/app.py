@@ -117,7 +117,8 @@ _REGISTERED_COMPONENT_ENTRY_POINTS, _CONFIGURED_COMPONENT_ENTRY_POINTS = registe
     logger=logger,
 )
 _UI_FEATURE_MENU_ITEMS: list[UiFeatureMenuItem] = ui_menu_items_from_component_entries(
-    _CONFIGURED_COMPONENT_ENTRY_POINTS
+    _CONFIGURED_COMPONENT_ENTRY_POINTS,
+    registered_entry_points=_REGISTERED_COMPONENT_ENTRY_POINTS,
 )
 LANDING_PAGE_REDIRECT_URL = (
     "https://htmlpreview.github.io/?https://raw.githubusercontent.com/"
