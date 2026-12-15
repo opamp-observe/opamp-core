@@ -44,6 +44,12 @@ opamp-consumer --config-path ./opamp.json --agent-config-path ./heartbeat.yml
 | `consumer.processDetectionRegex` | Observer only | Regex used to discover an existing Heartbeat process. |
 | `consumer.agent_capabilities` | No | Supports `AcceptsRemoteConfig`, `ReportsEffectiveConfig`, and `ReportsHeartbeat` in addition to mandatory capabilities. |
 
+`consumer.elastic_heartbeat.executable_path` accepts `${NAME}` and `%NAME%`
+environment references. For example, set `OPAMP_AGENT_BASE_PATH` and use
+`"${OPAMP_AGENT_BASE_PATH}/heartbeat/heartbeat"`. An unset referenced variable
+is reported during configuration loading. The plugin-specific
+`OPAMP_ELASTIC_HEARTBEAT_EXECUTABLE_PATH` override takes precedence.
+
 ## Required Heartbeat Monitoring Config
 
 The Heartbeat YAML must enable the local monitoring HTTP API:

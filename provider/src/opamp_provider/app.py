@@ -18,10 +18,11 @@ import asyncio
 import logging
 import ssl
 import tracemalloc
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 from google.protobuf import text_format
+from google.protobuf.message import DecodeError
 from quart import Quart, Response, jsonify, redirect, request, websocket
 from quart.typing import ResponseReturnValue
 from werkzeug.exceptions import HTTPException
@@ -55,6 +56,11 @@ from opamp_provider.component_version import component_version_text
 from opamp_provider.custom_commands import dispatch_result
 from opamp_provider.exceptions import ServerToAgentException
 from opamp_provider.mcptool import register_mcp_transport, register_tool_routes
+from opamp_provider.message_log import (
+    DIRECTION_AGENT_TO_SERVER,
+    DIRECTION_SERVER_TO_AGENT,
+    record_message,
+)
 from opamp_provider.metrics import PROVIDER_METRICS
 from opamp_provider.metrics.routes import register_metrics_routes
 from opamp_provider.opamp_protocol import (
@@ -117,7 +123,8 @@ _REGISTERED_COMPONENT_ENTRY_POINTS, _CONFIGURED_COMPONENT_ENTRY_POINTS = registe
     logger=logger,
 )
 _UI_FEATURE_MENU_ITEMS: list[UiFeatureMenuItem] = ui_menu_items_from_component_entries(
-    _CONFIGURED_COMPONENT_ENTRY_POINTS
+    _CONFIGURED_COMPONENT_ENTRY_POINTS,
+    registered_entry_points=_REGISTERED_COMPONENT_ENTRY_POINTS,
 )
 LANDING_PAGE_REDIRECT_URL = (
     "https://htmlpreview.github.io/?https://raw.githubusercontent.com/"
@@ -318,6 +325,25 @@ async def enforce_bearer_auth() -> ResponseReturnValue | None:
     return response, decision.status_code
 
 
+@app.after_request
+async def record_http_opamp_response(response: Response) -> Response:
+    """Record each protobuf HTTP reply, including protocol and authorization errors.
+
+    Parameters:
+        response: Response produced by the OpAMP HTTP endpoint.
+    """
+    if request.path != OPAMP_HTTP_PATH or response.mimetype != CONTENT_TYPE_PROTO:
+        return response
+    message = opamp_pb2.ServerToAgent()
+    try:
+        message.ParseFromString(await response.get_data())
+    except DecodeError:
+        logger.warning("unable to decode outbound OpAMP response for message log")
+        return response
+    record_message(DIRECTION_SERVER_TO_AGENT, message)
+    return response
+
+
 def _extract_client_id(agent_msg: opamp_pb2.AgentToServer) -> str:
     """Return hex-encoded instance UID when present; otherwise an empty string."""
     return protocol_extract_client_id(agent_msg)
@@ -457,7 +483,7 @@ def _load_tls_certificate_expiry_utc(cert_file: str) -> datetime | None:
             not_after_raw,
         )
         return None
-    return parsed.replace(tzinfo=timezone.utc)
+    return parsed.replace(tzinfo=UTC)
 
 
 def _tls_certificate_expiry_metadata(
@@ -481,7 +507,7 @@ def _tls_certificate_expiry_metadata(
             "https_certificate_days_remaining": None,
             "https_certificate_expiring_soon": False,
         }
-    now = now_utc or datetime.now(timezone.utc)
+    now = now_utc or datetime.now(UTC)
     days_remaining = (expiry_utc.date() - now.date()).days
     return {
         "tls_enabled": True,
@@ -824,7 +850,7 @@ def _build_http_success_response(
         response_msg
     ):
         STORE.mark_command_sent(client.client_id, pending_command)
-        logger.info(LOG_SEND_COMMAND, client.client_id, datetime.now(timezone.utc))
+        logger.info(LOG_SEND_COMMAND, client.client_id, datetime.now(UTC))
     return Response(response_msg.SerializeToString(), content_type=CONTENT_TYPE_PROTO)
 
 
@@ -858,6 +884,7 @@ async def _send_websocket_error_and_close(
 ) -> None:
     """Send one websocket error response and close with policy-violation code."""
     await websocket.send(encode_message(response_msg.SerializeToString()))
+    record_message(DIRECTION_SERVER_TO_AGENT, response_msg)
     await websocket.close(code=1008)
 
 
@@ -1001,6 +1028,8 @@ async def opamp_http() -> Response:
         if data:
             agent_msg.ParseFromString(data)
 
+        record_message(DIRECTION_AGENT_TO_SERVER, agent_msg)
+
         logger.info(LOG_HTTP_MSG, _safe_agent_message_text(agent_msg))
         client_id = _extract_client_id(agent_msg)
         request_headers = _request_header_map()
@@ -1053,7 +1082,7 @@ async def opamp_http() -> Response:
             remote_addr=remote_addr,
         )
     except Exception as exc:
-        logger.exception("Unhandled HTTP error - %s", exc_info=exc)
+        logger.exception("Unhandled HTTP error", exc_info=exc)
         response_msg = _build_error_message(
             instance_uid=None,
             error_type=opamp_pb2.ServerErrorResponseType.ServerErrorResponseType_Unavailable,
@@ -1104,6 +1133,7 @@ async def opamp_websocket() -> None:
                 else:
                     if payload:
                         agent_msg.ParseFromString(payload)
+                    record_message(DIRECTION_AGENT_TO_SERVER, agent_msg)
                     logger.info(LOG_WS_MSG, _safe_agent_message_text(agent_msg))
                     (
                         response_msg,
@@ -1136,13 +1166,14 @@ async def opamp_websocket() -> None:
 
             out_payload = response_msg.SerializeToString()
             await websocket.send(encode_message(out_payload))
+            record_message(DIRECTION_SERVER_TO_AGENT, response_msg)
             if pending_command is not None and _SERVER_TO_AGENT_RESPONSE_BUILDER.has_dispatched_command_payload(
                 response_msg
             ):
                 if client is not None:
                     STORE.mark_command_sent(client.client_id, pending_command)
                     logger.info(
-                        LOG_SEND_COMMAND, client.client_id, datetime.now(timezone.utc)
+                        LOG_SEND_COMMAND, client.client_id, datetime.now(UTC)
                     )
             if close_after_send:
                 await websocket.close(code=1008)

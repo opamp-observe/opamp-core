@@ -26,6 +26,7 @@ from typing import Any
 from opamp_provider import config as provider_config
 from opamp_provider.app import app, set_state_restore_status
 from opamp_provider.component_version import component_version_text
+from opamp_provider.message_log import configure_message_log
 from opamp_provider.state import STORE
 from opamp_provider.state_persistence import (
     RESTORE_AUTO,
@@ -307,6 +308,7 @@ def main() -> None:
 
     resolved_log_level = provider_config.resolve_log_level(config.log_level)
     _configure_logging(resolved_log_level)
+    configure_message_log(config.opamp_message_log)
     attach_observability(
         app,
         service_name="opamp-provider",

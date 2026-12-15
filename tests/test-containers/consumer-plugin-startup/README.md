@@ -34,7 +34,7 @@ docker build \
   -t opamp-consumer-plugin-startup-regression:latest \
   tests/test-containers/consumer-plugin-startup
 
-docker run --rm \
+docker run --rm --name opamp-consumer-plugin-startup-test \
   -v "$PWD:/workspace/opamp" \
   opamp-consumer-plugin-startup-regression:latest
 ```

@@ -80,6 +80,7 @@ def resolve_provider_component_entries(
         default_entry_points=(),
     )
     try:
+        # pylint: disable-next=import-outside-toplevel
         from catalog_service.config import catalog_component_entry_from_payload
     except ImportError:
         return entries
@@ -105,20 +106,40 @@ def register_provider_component_entries(
     entries = resolve_provider_component_entries(config_path=config_path)
     if not entries:
         return [], []
-    try:
-        registered = register_component_entry_points(app, entries=entries)
-    except Exception as exc:
-        logger.exception("failed registering provider component entrypoints", exc_info=exc)
-        return [], entries
+    registered: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        entry_point = str(entry.entry_point or "").strip()
+        if not entry_point or entry_point in seen:
+            continue
+        seen.add(entry_point)
+        # Register independently so a failed optional plugin does not block later entries.
+        try:
+            registered.extend(register_component_entry_points(app, entries=[entry]))
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception(
+                "failed registering provider component entry point %s",
+                entry_point,
+            )
     return registered, entries
 
 
 def ui_menu_items_from_component_entries(
     entries: list[ComponentEntryPoint],
+    *,
+    registered_entry_points: list[str] | None = None,
 ) -> list[UiFeatureMenuItem]:
-    """Build provider UI feature-menu entries from configured component payload."""
+    """Build feature-menu entries for registered components in the configured list.
+
+    Args:
+        entries: Configured component entry points with menu metadata.
+        registered_entry_points: Successfully registered entry points, when known.
+    """
     items: list[UiFeatureMenuItem] = []
+    registered = set(registered_entry_points) if registered_entry_points is not None else None
     for entry in entries:
+        if registered is not None and entry.entry_point not in registered:
+            continue
         label = str(entry.label or "").strip()
         url = str(entry.url or "").strip()
         if not label or not url:

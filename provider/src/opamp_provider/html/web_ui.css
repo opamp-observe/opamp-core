@@ -701,6 +701,13 @@
       margin-top: 16px;
     }
 
+    .summary-details-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
     .modal-tabs {
       display: flex;
       gap: 0;

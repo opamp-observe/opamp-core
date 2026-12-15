@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from opamp_consumer import config as consumer_config
+from opamp_consumer import plugin_config
 
 
 def _base_consumer_config() -> dict:
@@ -75,6 +76,143 @@ def test_log_level_loads_from_config_file(tmp_path, monkeypatch) -> None:
     loaded = consumer_config.load_config()
 
     assert loaded.log_level == "info"
+
+
+def test_shared_agent_executable_path_expands_base_in_both_loaders(
+    tmp_path, monkeypatch
+) -> None:
+    """Load a Fluent Bit executable from a shared base in both config paths.
+
+    Args:
+        tmp_path: Pytest temporary directory for the config and agent path.
+        monkeypatch: Pytest fixture for the executable base environment variable.
+    """
+    base_env_name = "OPAMP_AGENT_BASE_PATH"
+    agent_executable = tmp_path / "fluent-bit" / "bin" / "fluent-bit"
+    raw = _base_consumer_config()
+    raw["consumer"][consumer_config.CFG_AGENT_EXECUTABLE_PATH] = (
+        f"${{{base_env_name}}}/fluent-bit/bin/fluent-bit"
+    )
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv(base_env_name, str(tmp_path))
+    monkeypatch.setenv(consumer_config.ENV_OPAMP_CONFIG_PATH, str(config_path))
+
+    loaded_direct = consumer_config.load_config()
+    loaded_with_overrides = consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    )
+
+    assert loaded_direct.agent_executable_path == str(agent_executable)
+    assert loaded_with_overrides.agent_executable_path == str(agent_executable)
+
+
+def test_shared_agent_executable_environment_override_takes_precedence(
+    tmp_path, monkeypatch
+) -> None:
+    """Use the explicit executable environment setting over the JSON field.
+
+    Args:
+        tmp_path: Pytest temporary directory for the owning config file.
+        monkeypatch: Pytest fixture for the executable override.
+    """
+    raw = _base_consumer_config()
+    raw["consumer"][consumer_config.CFG_AGENT_EXECUTABLE_PATH] = "configured-agent"
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv(consumer_config.ENV_AGENT_EXECUTABLE_PATH, "override-agent")
+
+    loaded = consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    )
+
+    assert loaded.agent_executable_path == "override-agent"
+
+
+def test_vector_demo_uses_shared_agent_base_environment(
+    tmp_path, monkeypatch
+) -> None:
+    """Keep the checked-in Vector demo portable across agent installations.
+
+    Args:
+        tmp_path: Pytest temporary directory used as the shared agent base.
+        monkeypatch: Pytest fixture for the demo's executable base variable.
+    """
+    config_path = Path(__file__).resolve().parents[1] / "opamp-vector.json"
+    monkeypatch.setenv("OPAMP_AGENT_BASE_PATH", str(tmp_path))
+    monkeypatch.delenv("OPAMP_VECTOR_EXECUTABLE_PATH", raising=False)
+
+    loaded = consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    )
+
+    assert loaded.vector_executable_path == str(
+        tmp_path / "vector" / "bin" / "vector.exe"
+    )
+
+
+@pytest.mark.parametrize("service_type", ["fluentbit", "fluentd"])
+def test_fluent_plugin_executable_path_overrides_shared_fallback(
+    service_type, tmp_path, monkeypatch
+) -> None:
+    """Load each Fluent plugin's executable using the shared base variable.
+
+    Args:
+        service_type: Fluent plugin selected for the config load.
+        tmp_path: Pytest temporary directory used as the executable base.
+        monkeypatch: Pytest fixture for the shared base environment variable.
+    """
+    base_env_name = "OPAMP_AGENT_BASE_PATH"
+    raw = _base_consumer_config()
+    consumer_raw = raw[consumer_config.CFG_CONSUMER]
+    consumer_raw[consumer_config.CFG_SERVICE_TYPE] = service_type
+    consumer_raw[consumer_config.CFG_AGENT_EXECUTABLE_PATH] = "fallback-agent"
+    consumer_raw[service_type] = {
+        plugin_config.CFG_PLUGIN_EXECUTABLE_PATH: (
+            f"${{{base_env_name}}}/{service_type}/bin/agent"
+        )
+    }
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv(base_env_name, str(tmp_path))
+    monkeypatch.setenv(consumer_config.ENV_OPAMP_CONFIG_PATH, str(config_path))
+    expected_path = str(tmp_path / service_type / "bin" / "agent")
+
+    loaded_direct = consumer_config.load_config()
+    loaded_with_overrides = consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    )
+
+    assert loaded_direct.agent_executable_path == expected_path
+    assert loaded_with_overrides.agent_executable_path == expected_path
 
 
 def test_service_instance_id_loads_from_config_file(tmp_path, monkeypatch) -> None:
@@ -426,6 +564,35 @@ def test_allow_custom_capabilities_true_when_configured(
     loaded = consumer_config.load_config()
 
     assert loaded.allow_custom_capabilities is True
+
+
+def test_custom_responses_default_off_and_environment_overrides_config(
+    tmp_path, monkeypatch
+) -> None:
+    """Response emission is opt-in and its environment setting takes precedence."""
+    raw = _base_consumer_config()
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv(consumer_config.ENV_OPAMP_CONFIG_PATH, str(config_path))
+    monkeypatch.delenv(consumer_config.ENV_ALLOW_CUSTOM_RESPONSES, raising=False)
+    assert consumer_config.load_config().allow_custom_responses is False
+
+    raw["consumer"][consumer_config.CFG_ALLOW_CUSTOM_RESPONSES] = True
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    assert consumer_config.load_config().allow_custom_responses is True
+
+    monkeypatch.setenv(consumer_config.ENV_ALLOW_CUSTOM_RESPONSES, "false")
+    assert consumer_config.load_config().allow_custom_responses is False
+    assert consumer_config.load_config_with_overrides(
+        config_path=config_path,
+        server_url=None,
+        server_port=None,
+        agent_config_path=None,
+        agent_additional_params=None,
+        heartbeat_frequency=None,
+        log_level=None,
+        full_update_controller=None,
+    ).allow_custom_responses is False
 
 
 def test_custom_handler_execution_modes_load_and_reject_invalid_values(

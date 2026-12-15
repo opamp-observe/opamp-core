@@ -45,12 +45,15 @@ from shared.opamp_config import (  # noqa: E402 - requires repo-root path adjust
 )
 
 ENV_OPAMP_CONFIG_PATH = "OPAMP_CONFIG_PATH"  # Environment variable overriding config file location.
+ENV_ALLOW_CUSTOM_RESPONSES = "OPAMP_CONSUMER_ALLOW_CUSTOM_RESPONSES"
+ENV_AGENT_EXECUTABLE_PATH = "OPAMP_AGENT_EXECUTABLE_PATH"
 DEFAULT_CONFIG_FILENAME = "opamp.json"  # Default configuration filename.
 DEFAULT_TRANSPORT = "http"  # Fallback transport mode when none is configured.
 CFG_CONSUMER = "consumer"  # Top-level JSON section name for consumer settings.
 CFG_SERVER_URL = "server_url"  # Consumer JSON key for provider URL.
 CFG_SERVER_PORT = "server_port"  # Consumer JSON key for provider port.
 CFG_AGENT_CONFIG_PATH = "agent_config_path"  # Consumer JSON key for agent config file path.
+CFG_AGENT_EXECUTABLE_PATH = "agent_executable_path"
 CFG_AGENT_ADDITIONAL_PARAMS = "agent_additional_params"
 # Consumer JSON key for extra agent CLI args.
 CFG_HEARTBEAT_FREQUENCY = "heartbeat_frequency"  # Consumer JSON key for heartbeat interval seconds.
@@ -78,6 +81,8 @@ CFG_LOG_AGENT_API_RESPONSES = "log_agent_api_responses"
 # Consumer JSON key enabling verbose API logging.
 CFG_ALLOW_CUSTOM_CAPABILITIES = "allow_custom_capabilities"
 # Consumer JSON key allowing dynamic custom capabilities.
+CFG_ALLOW_CUSTOM_RESPONSES = "allow_custom_responses"
+# Consumer JSON key allowing AgentToServer custom response messages.
 CFG_CUSTOM_HANDLER_EXECUTION_MODES = "custom_handler_execution_modes"
 # Trusted local map of reverse-FQDN to sync/async execution mode.
 CFG_PRESERVE_PREVIOUS_CONFIG = "preserve_previous_config"
@@ -133,13 +138,18 @@ PROCESS_TRACKING_SUPERVISOR = "supervisor"
 PROCESS_TRACKING_OBSERVER = "observer"
 DEFAULT_PROCESS_TRACKING = PROCESS_TRACKING_SUPERVISOR
 DEFAULT_PRESERVE_PREVIOUS_CONFIG = False
+
+
 @dataclass
 class ConsumerConfig:
+    """Hold resolved consumer settings used by each OpAMP client instance."""
+
     server_url: str | None = None  # Base URL of the OpAMP provider server.
     server_port: int | None = (
         None  # Optional port definition for the OpAMP server connection.
     )
     agent_config_path: str | None = None  # Filesystem path to agent runtime config.
+    agent_executable_path: str | None = None  # Optional executable for the shared supervisor.
     agent_additional_params: list[str] | None = (
         None  # Extra CLI args for agent process launch.
     )
@@ -210,6 +220,7 @@ class ConsumerConfig:
     allow_custom_capabilities: bool = (
         False  # Allow custom capability discovery/registration.
     )
+    allow_custom_responses: bool = False  # Permit handler results in AgentToServer messages.
     custom_handler_execution_modes: dict[str, str] = field(default_factory=dict)
     preserve_previous_config: bool = (
         DEFAULT_PRESERVE_PREVIOUS_CONFIG
@@ -668,6 +679,27 @@ def _apply_consumer_plugin_config_updates(
     return config
 
 
+def _resolve_agent_executable_path(
+    *, consumer_raw: dict[str, Any], config_path: pathlib.Path
+) -> str | None:
+    """Resolve the shared supervisor executable with environment precedence.
+
+    Args:
+        consumer_raw: Consumer settings from the JSON configuration.
+        config_path: File containing those settings for relative path resolution.
+    """
+    from opamp_consumer.plugin_config import (  # pylint: disable=import-outside-toplevel
+        resolve_optional_executable_from_config,
+    )
+
+    raw_value = os.environ.get(
+        ENV_AGENT_EXECUTABLE_PATH, consumer_raw.get(CFG_AGENT_EXECUTABLE_PATH)
+    )
+    return resolve_optional_executable_from_config(
+        raw_value=raw_value, config_path=config_path
+    )
+
+
 def load_config() -> ConsumerConfig:
     """Load consumer configuration from disk."""
     logger = logging.getLogger(__name__)
@@ -701,6 +733,9 @@ def load_config() -> ConsumerConfig:
     log_agent_api_responses = consumer_raw.get(CFG_LOG_AGENT_API_RESPONSES, False)
     allow_custom_capabilities = bool(
         consumer_raw.get(CFG_ALLOW_CUSTOM_CAPABILITIES, False)
+    )
+    allow_custom_responses = _coerce_bool(
+        os.environ.get(ENV_ALLOW_CUSTOM_RESPONSES, consumer_raw.get(CFG_ALLOW_CUSTOM_RESPONSES)),
     )
     service_type = _normalize_service_type(consumer_raw.get(CFG_SERVICE_TYPE))
     consumer_plugins = _normalize_consumer_plugins(
@@ -835,6 +870,9 @@ def load_config() -> ConsumerConfig:
         server_url=server_url,
         server_port=server_port,
         agent_config_path=agent_config_path,
+        agent_executable_path=_resolve_agent_executable_path(
+            consumer_raw=consumer_raw, config_path=config_path
+        ),
         agent_additional_params=additional_params,
         heartbeat_frequency=heartbeat_frequency,
         agent_capabilities=configured_agent_capabilities,
@@ -854,6 +892,7 @@ def load_config() -> ConsumerConfig:
         idp_grant_type=idp_grant_type,
         log_agent_api_responses=bool(log_agent_api_responses),
         allow_custom_capabilities=allow_custom_capabilities,
+        allow_custom_responses=allow_custom_responses,
         custom_handler_execution_modes=_normalize_handler_execution_modes(
             consumer_raw.get(CFG_CUSTOM_HANDLER_EXECUTION_MODES)
         ),
@@ -1043,6 +1082,9 @@ def load_config_with_overrides(
         server_url=resolved_server_url,
         server_port=resolved_server_port,
         agent_config_path=resolved_agent_config_path,
+        agent_executable_path=_resolve_agent_executable_path(
+            consumer_raw=consumer_raw, config_path=effective_config_path
+        ),
         agent_additional_params=resolved_additional_params,
         heartbeat_frequency=resolved_heartbeat_frequency,
         agent_capabilities=consumer_raw.get(CFG_AGENT_CAPABILITIES),
@@ -1064,6 +1106,12 @@ def load_config_with_overrides(
         ),
         allow_custom_capabilities=bool(
             consumer_raw.get(CFG_ALLOW_CUSTOM_CAPABILITIES, False)
+        ),
+        allow_custom_responses=_coerce_bool(
+            os.environ.get(
+                ENV_ALLOW_CUSTOM_RESPONSES,
+                consumer_raw.get(CFG_ALLOW_CUSTOM_RESPONSES),
+            ),
         ),
         custom_handler_execution_modes=_normalize_handler_execution_modes(
             consumer_raw.get(CFG_CUSTOM_HANDLER_EXECUTION_MODES)

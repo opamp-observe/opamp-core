@@ -52,10 +52,16 @@ CONTENT_LENGTH_HEADER = "Content-Length"  # HTTP header key for payload byte len
 CONTENT_TYPE_JSON = "application/json"  # MIME type used for ChatOps HTTP payloads.
 UTF8_ENCODING = "utf-8"  # Text encoding used for payload serialization/parsing.
 DEFAULT_CHAT_OPS_PORT = 8888  # Fallback local ChatOps listener port.
+CHATOPS_TAG_KEY = "tag"
+CHATOPS_ATTRIBUTES_KEY = "attributes"
+HTTP_CODE_KEY = "http_code"
+ERROR_MESSAGE_KEY = "err_msg"
 
 
 class ChatOpsCommand(CustomMessageHandlerInterface):
-    """Stub ChatOps command handler."""
+    """Forward custom commands to local ChatOps and report failed requests."""
+
+    supports_response = True  # Report failed local ChatOps requests to the provider.
 
     def __init__(self) -> None:
         """Initialize runtime fields used to route and execute ChatOps requests."""
@@ -108,7 +114,7 @@ class ChatOpsCommand(CustomMessageHandlerInterface):
         if self._data is not None and self._data.config is not None:
             configured_port = self._data.config.chat_ops_port or DEFAULT_CHAT_OPS_PORT
             port = int(configured_port)
-        tag = str(self._payload_data.get("tag", "") or "").strip()
+        tag = str(self._payload_data.get(CHATOPS_TAG_KEY, "") or "").strip()
         if tag:
             return f"http://localhost:{port}/{tag.lstrip('/')}"
         return f"http://localhost:{port}"
@@ -119,7 +125,7 @@ class ChatOpsCommand(CustomMessageHandlerInterface):
         Returns:
             Parsed attributes dictionary, or `{}` when parsing fails.
         """
-        raw_attributes = self._payload_data.get("attributes")
+        raw_attributes = self._payload_data.get(CHATOPS_ATTRIBUTES_KEY)
 
         if raw_attributes is None:
             logging.getLogger(__name__).info(
@@ -179,8 +185,8 @@ class ChatOpsCommand(CustomMessageHandlerInterface):
         payload.type = "failure"
         payload.data = json.dumps(
             {
-                "http_code": str(http_code),
-                "err_msg": escaped_response,
+                HTTP_CODE_KEY: str(http_code),
+                ERROR_MESSAGE_KEY: escaped_response,
             },
             sort_keys=True,
         ).encode("utf-8")

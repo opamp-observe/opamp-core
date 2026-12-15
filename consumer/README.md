@@ -215,6 +215,7 @@ That guide includes:
     },
     "full_update_controller_type": "SentCount",
     "allow_custom_capabilities": true,
+    "allow_custom_responses": true,
     "agent_capabilities": [
       "AcceptsRemoteConfig",
       "ReportsHeartbeat"
@@ -235,6 +236,9 @@ That guide includes:
 | `consumer.server_url` | string | Yes (`--server-url`) | OpAMP provider base URL. | `"http://localhost"` |
 | `consumer.server_port` | integer | Yes (`--server-port`) | Optional port hint used by startup logic. | `4320` |
 | `consumer.agent_config_path` | string | Yes (`--agent-config-path`) | Path to agent config file loaded by consumer. | `"./fluent-bit.conf"` |
+| `consumer.agent_executable_path` | string | No | Optional shared supervisor executable fallback. `OPAMP_AGENT_EXECUTABLE_PATH` overrides it. Supports `${NAME}` and `%NAME%` environment references. | `"${OPAMP_AGENT_BASE_PATH}/fluentbit/bin/fluent-bit"` |
+| `consumer.fluentbit.executable_path` | string | No | Fluent Bit executable path or `PATH` command. Environment override: `OPAMP_FLUENTBIT_EXECUTABLE_PATH`. | `"${OPAMP_AGENT_BASE_PATH}/fluentbit/bin/fluent-bit"` |
+| `consumer.fluentd.executable_path` | string | No | Fluentd executable path or `PATH` command. Environment override: `OPAMP_FLUENTD_EXECUTABLE_PATH`. | `"${OPAMP_AGENT_BASE_PATH}/fluentd/bin/fluentd"` |
 | `consumer.agent_additional_params` | array[string] | Yes (`--agent-additional-params`) | Extra args passed to the launched agent process. | `["-R"]` |
 | `consumer.processTracking` | string | No | Process lifecycle strategy: `Supervisor` or `Observer`. Defaults to `Supervisor`. | `"Supervisor"` |
 | `consumer.processDetectionRegex` | string | No | Required when `processTracking=Observer`; regex used to detect/attach to an already-running process. | `"fluent-bit\\s+-c"` |
@@ -256,6 +260,7 @@ That guide includes:
 | `consumer.idp-grant-type` | string | No | OAuth grant type for `idp` mode. Default `client_credentials`. | `"client_credentials"` |
 | `consumer.log_agent_api_responses` | boolean | No | Enables verbose logging of local API responses. | `false` |
 | `consumer.allow_custom_capabilities` | boolean | No | Enables publishing/discovery of custom capabilities. | `true` |
+| `consumer.allow_custom_responses` | boolean | No | Allows a handler result in `AgentToServer.custom_message` when the handler supports responses and the server advertises its capability. Defaults to `false`; `OPAMP_CONSUMER_ALLOW_CUSTOM_RESPONSES` overrides this setting. | `true` |
 | `consumer.custom_handler_execution_modes` | object | No | Trusted local reverse-FQDN to `sync` or `async` map. Existing handlers default to `sync`; use `async` for blocking scan work. | `{"org.example.scan":"async"}` |
 | `consumer.agent_capabilities` | integer, string, or array[string] | No | Optional capability enable list or mask. Configured values are merged with the mandatory capabilities, deduplicated, then intersected with the concrete client's supported-capability list. Unsupported configured values are warned and ignored. | `["AcceptsRemoteConfig","ReportsHeartbeat"]` |
 | `consumer.preserve_previous_config` | boolean | No | When `true`, an existing remote-config target file is renamed to `.replaced_yyyy-mm-dd--hh-mm-ss` before the new content is written. | `false` |
@@ -264,16 +269,38 @@ That guide includes:
 | `consumer.client_status_port` | integer | No | Local status polling port. If unset, parsed from agent config `http_port`. | `2020` |
 | `consumer.chat_ops_port` | integer | No | Local ChatOps port used by custom command handler. Defaults to `8888` when unset. | `8888` |
 
+Executable paths can share an installation base. For example, set
+`OPAMP_AGENT_BASE_PATH=D:\dev-tools`, then use
+`"${OPAMP_AGENT_BASE_PATH}/vector/bin/vector.exe"` in
+`consumer.vector.executable_path`, with the corresponding subpath for Elastic
+Agent or Elastic Heartbeat. Fluent Bit and Fluentd use the same plugin block
+shape: `consumer.fluentbit.executable_path` or
+`consumer.fluentd.executable_path`. Both also accept their specific environment
+overrides, `OPAMP_FLUENTBIT_EXECUTABLE_PATH` and
+`OPAMP_FLUENTD_EXECUTABLE_PATH`. The shared `consumer.agent_executable_path`
+and `OPAMP_AGENT_EXECUTABLE_PATH` remain fallback settings for shared supervisor
+clients. For Fluent Bit and Fluentd the precedence is plugin environment,
+shared environment, plugin JSON, shared JSON, then the default `PATH` command.
+References are expanded before absolute or config-relative path resolution.
+An unset or empty referenced variable causes configuration loading to fail with
+its name in the error. A bare executable name still uses `PATH`.
+
 Installed custom handlers may register a concrete `CustomMessageHandlerInterface`
 class through the `opamp_consumer.custom_handlers` entry-point group. Discovery
 requires `allow_custom_capabilities=true` and advertises the raw reverse-FQDN.
 The local `custom_handler_execution_modes` map selects `async` for blocking work;
 the handler then runs in a worker and returns an optional `CustomMessage` to the
-consumer coordinator. `sync` is the default for existing handlers. Completed
-results enter a bounded queue and join normal `AgentToServer` messages one at a
-time, preserving instance UID and sequence number. HTTP uses the next scheduled
-poll; WebSocket completion starts another exchange. Transport failure keeps the
-result for retry. Handlers must return results rather than call `send` directly.
+consumer coordinator. `sync` is the default for existing handlers. A handler
+declares `supports_response = True` to enable its result path. Results are queued
+only when `allow_custom_responses` is enabled and the server advertised the same
+custom capability. Completed results enter a bounded queue and join normal
+`AgentToServer` messages one at a time, preserving instance UID and sequence
+number. The base handler builds JSON data with `Command-received` (the decoded
+command object), `Command-executed-dtg` (completion time in Unix milliseconds),
+and `Command-result` (an object). Handlers may override `build_command_result()`.
+HTTP uses the next scheduled poll; WebSocket completion starts another exchange.
+Transport failure keeps the result for retry. Handlers must return results rather
+than call `send` directly.
 
 For example, a separately built wheel can declare:
 
@@ -459,6 +486,11 @@ See [consumer/docs/plugins/vector.md](docs/plugins/vector.md) for plugin-specifi
 ## Fluentd Consumer
 
 An alternate concrete consumer implementation is available for Fluentd use cases.
+Fluentd and Fluent Bit use the same CLI bootstrap and supervised process
+lifecycle: load the consumer settings, parse the agent config, validate the
+status port and server URL, launch the configured executable, then start OpAMP
+reporting and heartbeat polling. Each retains its own agent config parser,
+status endpoints, and reload behavior.
 
 - Module entrypoint: `python -m opamp_consumer.fluentd.client`
 

@@ -45,6 +45,10 @@ The provider README still covers the operational startup flow in more detail:
 | `provider.retryAfterSeconds` | integer | `30` | `30` | No | Returned when the server responds with an unavailable/retry-later signal. |
 | `provider.client_event_history_size` | integer | `50` | `50` | Yes | Per-client event history retention size. UI/API updates clamp this to a minimum of `1`. |
 | `provider.log_level` | string | `INFO` | `DEBUG` | No | Resolved through Python logging level names. |
+| `provider.opamp_message_log.enabled` | boolean | `false` | `false` | No | Record parsed HTTP and WebSocket OpAMP messages in a separate JSONL file. |
+| `provider.opamp_message_log.file_path` | string | `logs/opamp-messages.jsonl` | same | No | Relative paths resolve from the selected OpAMP config file. |
+| `provider.opamp_message_log.max_bytes` | integer | `10485760` | same | No | Rotate before the active file exceeds this size. Must be positive. |
+| `provider.opamp_message_log.backup_count` | integer | `5` | same | No | Number of rotated files to retain. Must be positive. |
 | `provider.default_heartbeat_frequency` | integer | `30` | `30` | Yes | Default heartbeat value used for global client heartbeat updates. UI/API updates clamp this to a minimum of `1`. |
 | `provider.latest_docs_url` | string | `https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html` | `https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html` | No | Redirect target for `GET /doc-set`, which is also the route used by the UI `Latest docs` links. |
 | `provider.human_in_loop_approval` | boolean | `false` | `false` | Yes | Enables the pending-approval workflow for unknown agents. |
@@ -55,6 +59,14 @@ The provider README still covers the operational startup flow in more detail:
 | `provider.allow-mcp` | boolean | `false` | `true` | No | Enables direct Streamable HTTP MCP access at `/mcp`. When `false`, `/mcp` requests are rejected even if other MCP transports are available. |
 | `provider.opamp-use-authorization` | string | `none` | `none` | No | Allowed values: `none`, `config-token`, `idp`. Controls OpAMP transport auth on `/v1/opamp`. |
 | `provider.ui-use-authorization` | string | `none` | `none` | No | Allowed values: `none`, `config-token`, `idp`. Controls non-OpAMP auth for `/ui`, `/api`, `/tool`, `/mcp` when enabled, and related routes. |
+
+## OpAMP message log
+
+The separate OpAMP message log is configured at startup. The four
+`OPAMP_PROVIDER_MESSAGE_LOG_*` environment variables override its JSON values.
+Each JSONL line has `timestamp`, `direction`, and `payload`; protobuf byte fields
+are base64 encoded in that payload. Limit access to the file because remote
+config and custom-message content can be present.
 
 ## Metrics values
 

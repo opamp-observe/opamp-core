@@ -45,11 +45,15 @@ Common fields from the default `config/opamp.json` that are covered there includ
 - `consumer.tls`
 - `consumer.server-authorization`
 - `consumer.agent_config_path`
+- `consumer.agent_executable_path`
+- `consumer.fluentbit.executable_path`
+- `consumer.fluentd.executable_path`
 - `consumer.agent_additional_params`
 - `consumer.heartbeat_frequency`
 - `consumer.full_update_controller`
 - `consumer.full_update_controller_type`
 - `consumer.allow_custom_capabilities`
+- `consumer.allow_custom_responses`
 - `consumer.agent_capabilities`
 - `consumer.preserve_previous_config`
 
@@ -84,6 +88,7 @@ Common fields from the default `config/opamp.json` that are covered there includ
 - `provider.opamp-use-authorization`
 - `provider.ui-use-authorization`
 - `provider.state_persistence`
+- `provider.opamp_message_log`
 
 `provider.latest_docs_url` controls the redirect target behind `GET /doc-set`, which is the route used by
 the UI `Latest docs` links.

@@ -79,7 +79,7 @@ Folder selection is provided by `get_custom_handler_folder()` in each concrete c
    - extracts optional `action`
    - calls `handle_message(...)`
    - calls `execute_action(...)`
-6. if `execute_action(...)` returns `CustomMessage`, consumer sends it upstream
+6. if `execute_action(...)` returns `CustomMessage`, consumer checks response support and queues it when all parties agree
 
 ## Implementing a new custom handler
 
@@ -114,9 +114,31 @@ If the capability string differs, routing fails and no handler will be used.
 If handler needs to report result/failure upstream:
 
 - build and return `opamp_pb2.CustomMessage` from `execute_action(...)`
+- declare `supports_response = True` on the handler class
 - return `None` for no response
 
-The shared execute path sends returned custom response automatically.
+The shared execute path queues a returned response only when
+`consumer.allow_custom_responses` is enabled, the server advertises the handler's
+capability, and the handler declares response support. The response capability
+must match the handler's capability. The setting defaults to `false` and
+`OPAMP_CONSUMER_ALLOW_CUSTOM_RESPONSES` takes precedence over the JSON value.
+
+The base handler builds `CustomMessage.data` as JSON:
+
+```json
+{
+  "Command-received": {"action": "run"},
+  "Command-executed-dtg": 1796928000000,
+  "Command-result": {}
+}
+```
+
+`build_command_received()` reads the inbound command object.
+`build_command_executed_dtg()` records the completion time in milliseconds since
+the Unix epoch. `build_command_result(action_result)` converts action output to an
+object and can be overridden by a command implementation. A missing action result
+becomes `{}`. Existing handlers that return a `CustomMessage` keep its message type;
+the base handler wraps its JSON data under `Command-result`.
 
 ## 5. Enable custom capabilities
 
@@ -125,7 +147,8 @@ Set in consumer config:
 ```json
 {
   "consumer": {
-    "allow_custom_capabilities": true
+    "allow_custom_capabilities": true,
+    "allow_custom_responses": true
   }
 }
 ```

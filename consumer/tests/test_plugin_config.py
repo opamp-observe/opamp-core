@@ -16,12 +16,14 @@
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 import pytest
 
 from opamp_consumer import plugin_config
 from opamp_consumer.plugin_config import (
+    ConsumerPluginConfigContext,
     collect_consumer_plugin_config_updates,
     looks_like_executable_path,
     resolve_optional_executable_from_config,
@@ -37,6 +39,9 @@ WINDOWS_DRIVE_RELATIVE_EXECUTABLE_PATH = "C:agent.exe"
 WINDOWS_ABSOLUTE_EXECUTABLE_PATH = "C:\\tools\\agent.exe"
 EXPECTED_RELATIVE_EXECUTABLE_PATH = "bin/agent"
 EXPECTED_WINDOWS_ABSOLUTE_EXECUTABLE_PATH = "C:\\tools\\agent.exe"
+AGENT_BASE_ENV_NAME = "OPAMP_AGENT_BASE_PATH"
+WINDOWS_AGENT_BASE_ENV_NAME = "OPAMP_WINDOWS_AGENT_BASE_PATH"
+CFG_EXECUTABLE_PATH = "executable_path"
 PLUGIN_IMPORT_ERROR_MESSAGE = (
     "cannot import name 'KEY_HEALTH' from partially initialized module "
     "'opamp_consumer.abstract_client'"
@@ -139,6 +144,166 @@ def test_resolve_optional_executable_from_config_omits_blank_values(
     )
 
     assert resolved is None
+
+
+def test_resolve_optional_executable_from_config_expands_braced_base_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Expand a shared base directory before resolving an agent executable.
+
+    Args:
+        monkeypatch: Pytest fixture for the base directory environment variable.
+        tmp_path: Pytest temporary directory containing the executable path.
+    """
+    monkeypatch.setenv(AGENT_BASE_ENV_NAME, str(tmp_path))
+
+    resolved = resolve_optional_executable_from_config(
+        raw_value=f"${{{AGENT_BASE_ENV_NAME}}}/vector/bin/vector",
+        config_path=tmp_path / "consumer" / "opamp.json",
+    )
+
+    assert resolved == str(tmp_path / "vector" / "bin" / "vector")
+
+
+def test_resolve_optional_executable_from_config_expands_percent_base_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Expand Windows percent references even when tests run on another OS.
+
+    Args:
+        monkeypatch: Pytest fixture for the base directory environment variable.
+        tmp_path: Pytest temporary directory containing the owning config file.
+    """
+    monkeypatch.setenv(WINDOWS_AGENT_BASE_ENV_NAME, r"D:\dev-tools")
+
+    resolved = resolve_optional_executable_from_config(
+        raw_value=f"%{WINDOWS_AGENT_BASE_ENV_NAME}%\\vector\\bin\\vector.exe",
+        config_path=tmp_path / "opamp.json",
+    )
+
+    assert resolved == r"D:\dev-tools\vector\bin\vector.exe"
+
+
+def test_resolve_optional_executable_from_config_rejects_missing_base_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Report an unset base variable instead of launching a literal placeholder.
+
+    Args:
+        monkeypatch: Pytest fixture ensuring the variable is absent.
+        tmp_path: Pytest temporary directory containing the owning config file.
+    """
+    monkeypatch.delenv(AGENT_BASE_ENV_NAME, raising=False)
+
+    with pytest.raises(ValueError, match=AGENT_BASE_ENV_NAME):
+        resolve_optional_executable_from_config(
+            raw_value=f"${{{AGENT_BASE_ENV_NAME}}}/vector/bin/vector",
+            config_path=tmp_path / "opamp.json",
+        )
+
+
+@pytest.mark.parametrize(
+    ("module_name", "service_type", "resolved_attribute"),
+    [
+        ("opamp_consumer.fluentbit.client", "fluentbit", "agent_executable_path"),
+        ("opamp_consumer.fluentd.client", "fluentd", "agent_executable_path"),
+        ("opamp_consumer.vector.client", "vector", "vector_executable_path"),
+        (
+            "opamp_consumer.elastic_agent.client",
+            "elastic_agent",
+            "elastic_agent_executable_path",
+        ),
+        (
+            "opamp_consumer.elastic_heartbeat.client",
+            "elastic_heartbeat",
+            "elastic_heartbeat_executable_path",
+        ),
+    ],
+)
+def test_agent_plugin_executable_paths_use_shared_base_environment(
+    module_name: str,
+    service_type: str,
+    resolved_attribute: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Resolve each specialized plugin's executable against one environment base.
+
+    Args:
+        module_name: Built-in plugin module containing its config hook.
+        service_type: Plugin identifier used in the config context.
+        resolved_attribute: Result field containing the executable path.
+        monkeypatch: Pytest fixture for the shared base environment variable.
+        tmp_path: Pytest directory used as the agent base and config location.
+    """
+    monkeypatch.setenv(AGENT_BASE_ENV_NAME, str(tmp_path))
+    plugin_module = importlib.import_module(module_name)
+    context = ConsumerPluginConfigContext(
+        service_type=service_type,
+        section_name=service_type,
+        raw_section={
+            CFG_EXECUTABLE_PATH: f"${{{AGENT_BASE_ENV_NAME}}}/{service_type}/bin/agent"
+        },
+        consumer_raw={},
+        config_path=tmp_path / "opamp.json",
+    )
+
+    updates = plugin_module.process_consumer_config(context)
+
+    assert updates[resolved_attribute] == str(tmp_path / service_type / "bin" / "agent")
+
+
+@pytest.mark.parametrize(
+    ("module_name", "service_type", "environment_variable"),
+    [
+        (
+            "opamp_consumer.fluentbit.client",
+            "fluentbit",
+            "OPAMP_FLUENTBIT_EXECUTABLE_PATH",
+        ),
+        (
+            "opamp_consumer.fluentd.client",
+            "fluentd",
+            "OPAMP_FLUENTD_EXECUTABLE_PATH",
+        ),
+    ],
+)
+def test_shared_supervisor_plugin_executable_environment_precedence(
+    module_name: str,
+    service_type: str,
+    environment_variable: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Prefer plugin env, then generic env, over a plugin JSON path.
+
+    Args:
+        module_name: Fluent Bit or Fluentd plugin module.
+        service_type: Plugin key in the consumer config.
+        environment_variable: Plugin-specific executable override name.
+        monkeypatch: Pytest fixture for executable environment overrides.
+        tmp_path: Pytest temporary directory containing the config file.
+    """
+    plugin_module = importlib.import_module(module_name)
+    context = ConsumerPluginConfigContext(
+        service_type=service_type,
+        section_name=service_type,
+        raw_section={CFG_EXECUTABLE_PATH: "plugin-config-agent"},
+        consumer_raw={},
+        config_path=tmp_path / "opamp.json",
+    )
+    monkeypatch.setenv(plugin_config.ENV_AGENT_EXECUTABLE_PATH, "generic-env-agent")
+
+    assert plugin_module.process_consumer_config(context) == {}
+
+    monkeypatch.setenv(environment_variable, "plugin-env-agent")
+
+    assert plugin_module.process_consumer_config(context) == {
+        plugin_config.CFG_AGENT_EXECUTABLE_PATH: "plugin-env-agent"
+    }
 
 
 def test_collect_consumer_plugin_config_updates_skips_partial_import(

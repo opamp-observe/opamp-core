@@ -23,6 +23,14 @@ from opamp_consumer.proto import opamp_pb2
 class OpAMPClientInterface(ABC):  # pylint: disable=too-many-public-methods
     """Defines the core contract for an OpAMP client implementation."""
 
+    def can_send_custom_response(self, capability: str) -> bool:  # pylint: disable=unused-argument
+        """Report whether the active server accepts a response for this capability.
+
+        Args:
+            capability: Reverse-FQDN identifying the custom command.
+        """
+        return False
+
     @abstractmethod
     async def send(self) -> opamp_pb2.ServerToAgent:
         """Send a status update to the server and return the server reply."""

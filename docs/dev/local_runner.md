@@ -45,6 +45,19 @@ repositories and the limits of runner fallback. Keep CI workflow edits in the
 private repository restricted to trusted maintainers. Never dispatch a commit
 whose code or dependencies have not been reviewed.
 
+To use this local runner for regression instead of the AWS flow, set the
+`opamp-core` repository variable `CLOUD_PROVIDER` to `none`. Pushes to `main`
+then keep the hosted build job without deploying AWS resources. After reviewing
+and pushing the exact commit to test, start the runner and dispatch:
+
+```powershell
+.\scripts\run_local_ci.cmd -ReviewedSha <full-commit-sha> -TestSuite regression-pack
+```
+
+The regression results are attached to the private CI run. The public workflow
+does not dispatch to the local machine; each local run uses the reviewed SHA
+and private workflow validation described above.
+
 GitHub's `runs-on` label list matches one runner with every listed label;
 it is not an ordered fallback list. An offline local runner leaves the private
 job queued, while this repository's normal GitHub-hosted workflows continue

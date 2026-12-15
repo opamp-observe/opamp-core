@@ -52,7 +52,7 @@ python tests/test-containers/run_regression_pack.py --only config-service-ui-pla
 Or pass a scenario file directly to the container:
 
 ```bash
-docker run --rm \
+docker run --rm --name opamp-config-service-playwright-batch \
   -e PLAYWRIGHT_BATCH_CONFIG=/workspace/opamp/config-service/dev-tools/playwright-batch-config/scenarios/<name>.json \
   -v "$PWD:/workspace/opamp" \
   config-service-ui-playwright-batch:latest

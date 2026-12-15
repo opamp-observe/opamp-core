@@ -387,6 +387,38 @@ def test_launch_agent_process_uses_fluentd_command(monkeypatch) -> None:
     assert captured["command"] == ["/usr/bin/fluentd", "-q", "-c", "/tmp/fluentd.conf"]
 
 
+def test_launch_agent_process_uses_shared_executable_path(monkeypatch) -> None:
+    """Use the resolved shared path instead of the Fluentd default command.
+
+    Args:
+        monkeypatch: Pytest fixture for process and executable lookup fakes.
+    """
+    captured: dict[str, object] = {}
+
+    class FakeProcess:
+        """Stand in for a launched Fluentd process."""
+
+    def fake_popen(command: list[str]) -> FakeProcess:
+        """Capture the command passed to the process launcher.
+
+        Args:
+            command: Complete Fluentd launch argument list.
+        """
+        captured["command"] = command
+        return FakeProcess()
+
+    config = _test_config(agent_config_path="/tmp/fluentd.conf")
+    config.agent_executable_path = "/opt/agents/fluentd/bin/fluentd"
+    instance = fluentd_client.FluentdOpAMPClient("http://localhost", config)
+    monkeypatch.setattr(client_mixins.shutil, "which", lambda executable: executable)
+    monkeypatch.setattr(client_mixins.subprocess, "Popen", fake_popen)
+
+    assert instance.launch_agent_process() is True
+    assert captured["command"] == [
+        "/opt/agents/fluentd/bin/fluentd", "-c", "/tmp/fluentd.conf"
+    ]
+
+
 def test_fluentd_check_hot_deploy_returns_empty_when_remote_config_enabled() -> None:
     """Fluentd should not add Fluent Bit hot-reload flags at launch."""
     config = _test_config(agent_config_path="/tmp/fluentd.conf")

@@ -144,7 +144,11 @@ async def test_standalone_ui_schema_help_and_assets_are_available(tmp_path: Path
         for property_name, property_schema in consumer_properties.items()
         if property_schema.get("x-ui-section") == "Custom Config Values"
     ]
-    assert custom_section_fields == ["chat_ops_port", "allow_custom_capabilities"]
+    assert custom_section_fields == [
+        "chat_ops_port",
+        "allow_custom_capabilities",
+        "allow_custom_responses",
+    ]
     assert script_response.status_code == 200
     assert shared_css_response.status_code == 200
     assert ".page-shell" in await shared_css_response.get_data(as_text=True)

@@ -232,7 +232,7 @@ entry id/name/label for `opamp-cli dev-containers`.
 | `id` | string | Yes, unless `name` or `label` is supplied | Stable container entry identifier. Used for de-duplication, action IDs, aliases, and recorded metadata. |
 | `name` | string | No | Fallback identifier when `id` is not supplied. |
 | `label` | string | No | Human-readable label shown in CLI menus. Also used as fallback identifier and record label. |
-| `container_name` | string | No | Name passed to the runtime as `--name`. Prefer setting this so `stop` can target a friendly stable name. |
+| `container_name` | string | No | Name passed to the runtime as `--name`. If omitted, the CLI uses `opamp-<id>` or `opamp-demo-<profile>-<id>`, so every started container has a stable purpose-based name. |
 | `replace_existing` | boolean | No | When true and the runtime is Podman, adds `--replace` to `run`. Docker does not receive `--replace`. |
 | `image` | string | Yes, unless `image_candidates` supplies a value | Container image to run. |
 | `image_candidates` | array[string] | No | Ordered image list. The CLI uses the first non-empty value. This is useful when you want a fully qualified image first and a local alias fallback. |
@@ -247,7 +247,7 @@ entry id/name/label for `opamp-cli dev-containers`.
 The generated runtime command has this shape:
 
 ```text
-<runtime> run --rm [--replace] [--name <container_name>] [-p ...] [-e ...] [-v ...] <extra_args...> <image> <command...>
+<runtime> run --rm [--replace] --name <container_name> [-p ...] [-e ...] [-v ...] <extra_args...> <image> <command...>
 ```
 
 `--replace` is only emitted for Podman because the CLI currently treats Docker

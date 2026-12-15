@@ -188,6 +188,18 @@ def container_image_from_entry(entry: dict[str, Any]) -> str:
     return str(entry.get("image") or "").strip()
 
 
+def container_name_from_entry(
+    entry: dict[str, Any], entry_id: str, profile_name: str | None
+) -> str:
+    """Return the explicit name or a stable name derived from the entry purpose."""
+    configured_name = str(entry.get("container_name") or "").strip()
+    if configured_name:
+        return configured_name
+    name_parts = ["opamp", "demo", _slugify(profile_name)] if profile_name else ["opamp"]
+    name_parts.append(_slugify(entry_id))
+    return "-".join(name_parts)
+
+
 def container_runtime_supports_replace(runtime: str) -> bool:
     """Return whether the runtime supports replacing a named container on run."""
     return Path(runtime).name.lower().startswith("podman")
@@ -245,15 +257,14 @@ def container_start_action_from_entry(
         ensure_dirs.append(str(resolve_path_from_repo(str(raw_path))))
 
     argv = [runtime, "run", "--rm"]
-    container_name = str(entry.get("container_name") or "").strip()
+    container_name = container_name_from_entry(entry, entry_id, profile_name)
     if (
         container_name
         and bool(entry.get("replace_existing"))
         and container_runtime_supports_replace(runtime)
     ):
         argv.append("--replace")
-    if container_name:
-        argv.extend(["--name", container_name])
+    argv.extend(["--name", container_name])
     ports = [str(port or "").strip() for port in entry.get("ports", [])]
     for port_text in ports:
         if port_text:

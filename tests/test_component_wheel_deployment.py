@@ -43,7 +43,11 @@ CONFIG_SERVICE_PYPROJECT_PATH = REPOSITORY_ROOT / "config-service" / "pyproject.
 PROVIDER_PYPROJECT_PATH = REPOSITORY_ROOT / "provider" / "pyproject.toml"
 SHARED_PYPROJECT_PATH = REPOSITORY_ROOT / "shared" / "pyproject.toml"
 SUITE_PYPROJECT_PATH = REPOSITORY_ROOT / "opamp-suite" / "pyproject.toml"
-SHARED_DISTRIBUTION_REQUIREMENT = "opamp-shared==0.7.0"
+PROJECT_KEY = "project"
+NAME_KEY = "name"
+VERSION_KEY = "version"
+DEPENDENCIES_KEY = "dependencies"
+SHARED_DISTRIBUTION_NAME = "opamp-shared"
 
 
 def _load_component_runner_module() -> ModuleType:
@@ -156,6 +160,9 @@ def test_component_import_check_uses_isolated_config_and_workdir(
 
 def test_runtime_components_depend_on_shared_distribution() -> None:
     """Ensure component wheels depend on rather than bundle the shared package."""
+    shared_payload = tomllib.loads(SHARED_PYPROJECT_PATH.read_text(encoding="utf-8"))
+    shared_version = shared_payload[PROJECT_KEY][VERSION_KEY]
+    shared_requirement = f"{SHARED_DISTRIBUTION_NAME}=={shared_version}"
     pyproject_paths = [
         PROVIDER_PYPROJECT_PATH,
         CONSUMER_PYPROJECT_PATH,
@@ -167,7 +174,7 @@ def test_runtime_components_depend_on_shared_distribution() -> None:
 
     for pyproject_path in pyproject_paths:
         pyproject_payload = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-        assert SHARED_DISTRIBUTION_REQUIREMENT in pyproject_payload["project"]["dependencies"]
+        assert shared_requirement in pyproject_payload[PROJECT_KEY][DEPENDENCIES_KEY]
         assert pyproject_payload["tool"]["uv"]["sources"]["opamp-shared"]["path"] == "../shared"
 
 
@@ -226,7 +233,11 @@ def test_component_builds_do_not_claim_shared_package_files() -> None:
 def test_shared_distribution_owns_shared_import_package() -> None:
     """Verify opamp-shared is the sole package metadata owner for shared imports."""
     shared_payload = tomllib.loads(SHARED_PYPROJECT_PATH.read_text(encoding="utf-8"))
+    suite_payload = tomllib.loads(SUITE_PYPROJECT_PATH.read_text(encoding="utf-8"))
 
-    assert shared_payload["project"]["name"] == "opamp-shared"
-    assert shared_payload["project"]["version"] == "0.7.0"
+    assert shared_payload[PROJECT_KEY][NAME_KEY] == SHARED_DISTRIBUTION_NAME
+    assert (
+        shared_payload[PROJECT_KEY][VERSION_KEY]
+        == suite_payload[PROJECT_KEY][VERSION_KEY]
+    )
     assert shared_payload["tool"]["setuptools"]["packages"] == ["shared"]

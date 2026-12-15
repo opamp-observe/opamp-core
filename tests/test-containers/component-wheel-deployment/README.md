@@ -35,7 +35,7 @@ docker build -f tests/test-containers/component-wheel-deployment/Dockerfile \
   -t opamp-component-wheel-deployment:latest \
   tests/test-containers/component-wheel-deployment
 
-docker run --rm \
+docker run --rm --name opamp-component-wheel-deployment-test \
   -e OPAMP_REPO=/workspace/opamp \
   -e RESULTS_DIR=/host-output \
   -v "$PWD:/workspace/opamp" \

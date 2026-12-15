@@ -111,6 +111,7 @@ for agent_type in "${agent_types[@]}"; do
     --output-dir "${scenario_output}"
 
   MSYS_NO_PATHCONV=1 docker run --rm \
+    --name "opamp-agent-shutdown-ui-${agent_type//_/-}" \
     --network "${network_name}" \
     -e "PROVIDER_BASE_URL=http://provider:8080" \
     -e "SERVICE_INSTANCE_ID=${service_instance_id}" \

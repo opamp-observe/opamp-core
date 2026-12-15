@@ -119,6 +119,12 @@ Example `opamp.json`:
     "retryAfterSeconds": 30,
     "client_event_history_size": 50,
     "log_level": "INFO",
+    "opamp_message_log": {
+      "enabled": false,
+      "file_path": "logs/opamp-messages.jsonl",
+      "max_bytes": 10485760,
+      "backup_count": 5
+    },
     "default_heartbeat_frequency": 30,
     "latest_docs_url": "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html",
     "human_in_loop_approval": false,
@@ -160,6 +166,18 @@ Example `opamp.json`:
 - `provider.log_level` (string, optional, default `INFO`)
   Provider log level name (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`).
   Level names are resolved via Python `logging`.
+- `provider.opamp_message_log` (object, optional)
+  Enable a separate JSONL record of parsed `/v1/opamp` HTTP and WebSocket messages.
+  Each line contains a UTC `timestamp`, `direction` (`AgentToServer` or
+  `ServerToAgent`), and protobuf `payload` in JSON form. Protobuf byte fields
+  are base64 encoded, including `custom_message.data`. The file can contain
+  configuration and credential material, so restrict access to it. The default
+  is disabled. `file_path` defaults to `logs/opamp-messages.jsonl` relative to
+  the selected OpAMP config file; `max_bytes` defaults to 10 MiB and
+  `backup_count` to five rotated files. Both rotation values must be positive.
+  `OPAMP_PROVIDER_MESSAGE_LOG_ENABLED`, `OPAMP_PROVIDER_MESSAGE_LOG_FILE_PATH`,
+  `OPAMP_PROVIDER_MESSAGE_LOG_MAX_BYTES`, and
+  `OPAMP_PROVIDER_MESSAGE_LOG_BACKUP_COUNT` override the JSON values.
 - `provider.default_heartbeat_frequency` (integer, optional, default `30`)
   Default heartbeat interval assigned to clients.
 - `provider.latest_docs_url` (string, optional, default landing-page preview URL)
@@ -316,6 +334,13 @@ registered implementation using the authenticated client ID. The implementation
 owns request IDs, result interpretation, and any separate history storage. Existing
 pair-based built-in commands retain their wire format. Component entry points
 register any extension API or UI routes under the provider's normal route auth.
+
+The client Summary tab lists supported custom commands by matching the agent's
+reported capability FQDNs with installed provider command metadata. It displays
+the provider's command label for each match; a command installed only on the
+provider is not shown as supported by that client. The Summary tab places Last
+Channel, Capabilities, and Supported Custom Commands in a three-column row when
+there is room, and stacks them on narrow screens.
 
 For example, a separately built wheel can declare:
 

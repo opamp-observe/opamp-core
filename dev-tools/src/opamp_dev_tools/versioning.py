@@ -74,6 +74,16 @@ VERSION_TARGETS: tuple[VersionTarget, ...] = (
         replacement='version = "{version}"',
     ),
     VersionTarget(
+        path="cli/src/opamp_cli/version.json",
+        pattern=r'  "effective_label": "[^"]+",',
+        replacement='  "effective_label": "{version}",',
+    ),
+    VersionTarget(
+        path="cli/src/opamp_cli/version.json",
+        pattern=r'  "version": "[^"]+"',
+        replacement='  "version": "{version}"',
+    ),
+    VersionTarget(
         path="config-service/pyproject.toml",
         pattern=r"opamp-shared==\d+\.\d+\.\d+",
         replacement="opamp-shared=={version}",

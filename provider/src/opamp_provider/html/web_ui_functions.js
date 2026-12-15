@@ -1782,8 +1782,6 @@
           client.remote_config_files_allowed === true ? "Yes" : "No",
         ],
         ["Client Version", client.client_version ?? "--"],
-        ["Last Channel", client.last_channel ?? "--"],
-        ["Capabilities", renderCapabilitiesList(client.capabilities)],
       );
       fields.forEach(([label, value, fullWidth]) => {
         const div = document.createElement("div");
@@ -1809,6 +1807,30 @@
         modalFields.appendChild(div);
       });
 
+      const summaryDetailsRow = document.createElement("div");
+      summaryDetailsRow.className = "summary-details-row";
+      const lastChannelField = document.createElement("div");
+      lastChannelField.className = "field";
+      const lastChannelLabel = document.createElement("label");
+      lastChannelLabel.textContent = "Last Channel";
+      const lastChannelValue = document.createElement("div");
+      lastChannelValue.textContent = client.last_channel ?? "--";
+      lastChannelField.append(lastChannelLabel, lastChannelValue);
+      const capabilitiesField = document.createElement("div");
+      capabilitiesField.className = "field";
+      capabilitiesField.innerHTML =
+        `<label>Capabilities</label><div>${renderCapabilitiesList(client.capabilities)}</div>`;
+      const customCommandsField = document.createElement("div");
+      customCommandsField.className = "field";
+      const customCommandsLabel = document.createElement("label");
+      customCommandsLabel.textContent = "Supported Custom Commands";
+      const customCommandsValue = document.createElement("div");
+      customCommandsValue.id = "supportedCustomCommandsValue";
+      customCommandsField.append(customCommandsLabel, customCommandsValue);
+      summaryDetailsRow.append(lastChannelField, capabilitiesField, customCommandsField);
+      modalFields.appendChild(summaryDetailsRow);
+      renderSupportedCustomCommands(client);
+
       configInput.value = formatConfigValue(client.requested_config) || "";
       updateRequestedConfigEditingState();
       currentConfigOutput.textContent = formatConfigValue(client.current_config) || "--";
@@ -1829,6 +1851,7 @@
         if (!activeClient || activeClient.client_id !== client.client_id) return;
         const preserved = captureCustomCommandState();
         renderCommandButtons(activeClient, preserved);
+        renderSupportedCustomCommands(activeClient);
       });
       let nextTab = desiredTab;
       if (nextTab === "history" && historyTabBtn.classList.contains("hidden")) {
@@ -3054,6 +3077,34 @@
       return `<div class="cap-list">${capabilities
         .map(cap => `<span class="cap-pill">${cap}</span>`)
         .join("")}</div>`;
+    }
+
+    function renderSupportedCustomCommands(client) {
+      const value = modalFields.querySelector("#supportedCustomCommandsValue");
+      if (!value) return;
+      const reported = new Set(
+        Array.isArray(client.custom_capabilities_reported)
+          ? client.custom_capabilities_reported.map(capability => String(capability).trim())
+          : [],
+      );
+      const supported = state.customCommands.filter(command =>
+        reported.has(String(command.fqdn || "").trim()),
+      );
+      value.replaceChildren();
+      if (supported.length === 0) {
+        value.textContent = "--";
+        return;
+      }
+      const list = document.createElement("div");
+      list.className = "cap-list";
+      supported.forEach(command => {
+        const pill = document.createElement("span");
+        pill.className = "cap-pill";
+        pill.textContent = command.displayname || command.operation || command.fqdn;
+        pill.title = command.fqdn;
+        list.appendChild(pill);
+      });
+      value.appendChild(list);
     }
 
     function computeNextExpected(client) {

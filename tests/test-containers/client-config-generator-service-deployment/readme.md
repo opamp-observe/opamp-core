@@ -31,7 +31,7 @@ docker build -f tests/test-containers/client-config-generator-service-deployment
   -t opamp-client-config-generator-deployment:latest \
   tests/test-containers/client-config-generator-service-deployment
 
-docker run --rm \
+docker run --rm --name opamp-client-config-generator-deployment-test \
   -v "$PWD:/workspace/opamp" \
   opamp-client-config-generator-deployment:latest
 ```

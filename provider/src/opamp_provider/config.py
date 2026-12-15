@@ -45,6 +45,15 @@ CFG_MINUTES_KEEP_DISCONNECTED = "minutes_keep_disconnected"  # Provider JSON key
 CFG_RETRY_AFTER_SECONDS = "retryAfterSeconds"  # Provider JSON key for Retry-After value on throttled responses.
 CFG_CLIENT_EVENT_HISTORY_SIZE = "client_event_history_size"  # Provider JSON key for per-client event history length.
 CFG_LOG_LEVEL = "log_level"  # Provider JSON key for logging level override.
+CFG_OPAMP_MESSAGE_LOG = "opamp_message_log"  # Provider JSON group for wire-message logging.
+CFG_MESSAGE_LOG_ENABLED = "enabled"  # Toggle for the separate OpAMP JSONL log.
+CFG_MESSAGE_LOG_FILE_PATH = "file_path"  # JSONL log file path.
+CFG_MESSAGE_LOG_MAX_BYTES = "max_bytes"  # Size threshold for log rotation.
+CFG_MESSAGE_LOG_BACKUP_COUNT = "backup_count"  # Number of rotated files retained.
+ENV_MESSAGE_LOG_ENABLED = "OPAMP_PROVIDER_MESSAGE_LOG_ENABLED"  # Enabled override.
+ENV_MESSAGE_LOG_FILE_PATH = "OPAMP_PROVIDER_MESSAGE_LOG_FILE_PATH"  # File path override.
+ENV_MESSAGE_LOG_MAX_BYTES = "OPAMP_PROVIDER_MESSAGE_LOG_MAX_BYTES"  # Rotation size override.
+ENV_MESSAGE_LOG_BACKUP_COUNT = "OPAMP_PROVIDER_MESSAGE_LOG_BACKUP_COUNT"  # Retention override.
 CFG_DEFAULT_HEARTBEAT_FREQUENCY = "default_heartbeat_frequency"  # Provider JSON key for default client heartbeat interval.
 CFG_LATEST_DOCS_URL = "latest_docs_url"  # Provider JSON key for Latest docs redirect URL.
 CFG_HUMAN_IN_LOOP_APPROVAL = "human_in_loop_approval"  # Provider JSON key toggling manual agent approval workflow.
@@ -79,6 +88,12 @@ DEFAULT_MINUTES_KEEP_DISCONNECTED = 30  # Default retention window for disconnec
 DEFAULT_RETRY_AFTER_SECONDS = 30  # Default Retry-After duration in seconds.
 DEFAULT_CLIENT_EVENT_HISTORY_SIZE = 50  # Default maximum number of retained client events.
 DEFAULT_LOG_LEVEL = "INFO"  # Default provider log level.
+DEFAULT_MESSAGE_LOG_ENABLED = False  # Avoid writing wire payloads unless explicitly enabled.
+DEFAULT_MESSAGE_LOG_FILE_PATH = "logs/opamp-messages.jsonl"  # Relative to the OpAMP config.
+DEFAULT_MESSAGE_LOG_MAX_BYTES = 10 * 1024 * 1024  # Ten MiB per active log file.
+DEFAULT_MESSAGE_LOG_BACKUP_COUNT = 5  # Number of size-rotated archives.
+MESSAGE_LOG_TRUE_VALUES = frozenset({"true", "1", "yes", "on"})
+MESSAGE_LOG_FALSE_VALUES = frozenset({"false", "0", "no", "off"})
 DEFAULT_DEFAULT_HEARTBEAT_FREQUENCY = 30  # Default heartbeat frequency assigned to new clients.
 DEFAULT_LATEST_DOCS_URL = "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html"  # Default redirect target for /doc-set.
 DEFAULT_HUMAN_IN_LOOP_APPROVAL = False  # Default behavior leaves human approval workflow disabled.
@@ -161,6 +176,23 @@ class ProviderMetricsConfig:
 
 
 @dataclass(frozen=True)
+class ProviderMessageLogConfig:
+    """Configure a separate size-rotated JSONL log of OpAMP wire messages.
+
+    Attributes:
+        enabled: Whether the provider records decoded OpAMP messages.
+        file_path: Absolute JSONL file path resolved from the selected config file.
+        max_bytes: Maximum size of the active file before rotation.
+        backup_count: Number of rotated files to retain.
+    """
+
+    enabled: bool = DEFAULT_MESSAGE_LOG_ENABLED
+    file_path: str = DEFAULT_MESSAGE_LOG_FILE_PATH
+    max_bytes: int = DEFAULT_MESSAGE_LOG_MAX_BYTES
+    backup_count: int = DEFAULT_MESSAGE_LOG_BACKUP_COUNT
+
+
+@dataclass(frozen=True)
 class ProviderConfig:
     """Hold the provider's validated, immutable runtime configuration.
 
@@ -189,6 +221,7 @@ class ProviderConfig:
         tls: TLS listener settings, or ``None`` when TLS is not configured or is disabled.
         state_persistence: Runtime snapshot storage and retention settings.
         observability: Shared logging, tracing, and metrics-export configuration.
+        opamp_message_log: Separate JSONL wire-message log and rotation settings.
     """
 
     delayed_comms_seconds: int
@@ -216,6 +249,7 @@ class ProviderConfig:
         default_factory=ProviderStatePersistenceConfig
     )
     observability: ObservabilityConfig = field(default_factory=ObservabilityConfig)
+    opamp_message_log: ProviderMessageLogConfig = field(default_factory=ProviderMessageLogConfig)
 
 
 def resolve_log_level(log_level: str | None) -> int:
@@ -593,6 +627,67 @@ def _load_metrics_config(provider_raw: dict[str, Any]) -> ProviderMetricsConfig:
     )
 
 
+def _load_opamp_message_log_config(
+    provider_raw: dict[str, Any], config_path: pathlib.Path
+) -> ProviderMessageLogConfig:
+    """Load the optional wire-message log with environment overrides.
+
+    Parameters:
+        provider_raw: Provider section from the selected OpAMP config.
+        config_path: Config file whose directory anchors relative log paths.
+
+    Returns:
+        Validated log settings with an absolute file path.
+
+    Raises:
+        ValueError: If the group or rotation settings are invalid.
+    """
+    raw = provider_raw.get(CFG_OPAMP_MESSAGE_LOG, {})
+    if not isinstance(raw, dict):
+        raise ValueError(f"{CFG_PROVIDER}.{CFG_OPAMP_MESSAGE_LOG} must be an object")
+    enabled_value = os.environ.get(
+        ENV_MESSAGE_LOG_ENABLED, raw.get(CFG_MESSAGE_LOG_ENABLED, DEFAULT_MESSAGE_LOG_ENABLED)
+    )
+    if isinstance(enabled_value, bool):
+        enabled = enabled_value
+    elif isinstance(enabled_value, str) and enabled_value.strip().lower() in (
+        MESSAGE_LOG_TRUE_VALUES | MESSAGE_LOG_FALSE_VALUES
+    ):
+        enabled = enabled_value.strip().lower() in MESSAGE_LOG_TRUE_VALUES
+    else:
+        raise ValueError(
+            f"{CFG_PROVIDER}.{CFG_OPAMP_MESSAGE_LOG}.{CFG_MESSAGE_LOG_ENABLED} must be boolean"
+        )
+    raw_path = os.environ.get(
+        ENV_MESSAGE_LOG_FILE_PATH,
+        raw.get(CFG_MESSAGE_LOG_FILE_PATH, DEFAULT_MESSAGE_LOG_FILE_PATH),
+    )
+    path_text = str(raw_path or "").strip()
+    if not path_text:
+        raise ValueError(
+            f"{CFG_PROVIDER}.{CFG_OPAMP_MESSAGE_LOG}.{CFG_MESSAGE_LOG_FILE_PATH} is required"
+        )
+    file_path = pathlib.Path(path_text).expanduser()
+    if not file_path.is_absolute():
+        file_path = config_path.resolve().parent / file_path
+    max_bytes = int(os.environ.get(
+        ENV_MESSAGE_LOG_MAX_BYTES,
+        raw.get(CFG_MESSAGE_LOG_MAX_BYTES, DEFAULT_MESSAGE_LOG_MAX_BYTES),
+    ))
+    backup_count = int(os.environ.get(
+        ENV_MESSAGE_LOG_BACKUP_COUNT,
+        raw.get(CFG_MESSAGE_LOG_BACKUP_COUNT, DEFAULT_MESSAGE_LOG_BACKUP_COUNT),
+    ))
+    if max_bytes <= 0 or backup_count <= 0:
+        raise ValueError("provider.opamp_message_log rotation values must be positive")
+    return ProviderMessageLogConfig(
+        enabled=enabled,
+        file_path=str(file_path.resolve()),
+        max_bytes=max_bytes,
+        backup_count=backup_count,
+    )
+
+
 def load_config() -> ProviderConfig:
     """Load the provider's configured runtime snapshot from the effective JSON file.
 
@@ -610,7 +705,8 @@ def load_config() -> ProviderConfig:
     """
     logging.getLogger(__name__).debug("About to load_config")
 
-    raw = _load_json(_config_path())
+    config_path = _config_path()
+    raw = _load_json(config_path)
     provider_raw = raw.get(CFG_PROVIDER, {})
     observability = load_observability_config_from_payload(raw)
     tls_config = _load_provider_tls_config(provider_raw)
@@ -713,6 +809,7 @@ def load_config() -> ProviderConfig:
         tls=tls_config,
         state_persistence=state_persistence_config,
         observability=observability,
+        opamp_message_log=_load_opamp_message_log_config(provider_raw, config_path),
     )
 
 
@@ -742,7 +839,8 @@ def load_config_with_overrides(
         ValueError: If a configured value cannot be normalized or validated.
     """
     logging.getLogger(__name__).debug("About to load_config_with_overrides")
-    base_raw = _load_json(config_path or _config_path())
+    selected_config_path = config_path or _config_path()
+    base_raw = _load_json(selected_config_path)
     provider_raw = base_raw.get(CFG_PROVIDER, {})
     observability = load_observability_config_from_payload(base_raw)
     tls_config = _load_provider_tls_config(provider_raw)
@@ -847,6 +945,7 @@ def load_config_with_overrides(
         tls=tls_config,
         state_persistence=state_persistence_config,
         observability=observability,
+        opamp_message_log=_load_opamp_message_log_config(provider_raw, selected_config_path),
     )
 
 
@@ -999,6 +1098,7 @@ def update_comms_thresholds(
         tls=CONFIG.tls,
         state_persistence=persistence,
         observability=CONFIG.observability,
+        opamp_message_log=CONFIG.opamp_message_log,
     )
     set_config(config)
     return config
@@ -1036,6 +1136,7 @@ def update_default_heartbeat_frequency(*, default_heartbeat_frequency: int) -> P
         tls=CONFIG.tls,
         state_persistence=CONFIG.state_persistence,
         observability=CONFIG.observability,
+        opamp_message_log=CONFIG.opamp_message_log,
     )
     set_config(config)
     return config

@@ -34,6 +34,12 @@
     "retryAfterSeconds": 30,
     "client_event_history_size": 50,
     "log_level": "DEBUG",
+    "opamp_message_log": {
+      "enabled": false,
+      "file_path": "logs/opamp-messages.jsonl",
+      "max_bytes": 10485760,
+      "backup_count": 5
+    },
     "default_heartbeat_frequency": 30,
     "latest_docs_url": "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html",
     "human_in_loop_approval": false,

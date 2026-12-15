@@ -77,10 +77,29 @@ from opamp_consumer.config_metadata import (
 from opamp_consumer.custom_handlers import build_factory_lookup, create_handler  # noqa: F401
 from opamp_consumer.fluentbit.config_metadata import extract_fluentbit_config_metadata
 from opamp_consumer.full_update_controller import AlwaysSend, SentCount, TimeSend
+from opamp_consumer.plugin_config import (
+    ConsumerPluginConfigContext,
+    resolve_shared_supervisor_executable_config,
+)
 from opamp_consumer.proto import opamp_pb2
 from opamp_consumer.reporting_flag import ReportingFlag
 
 CONFIG = consumer_config.CONFIG
+ENV_FLUENTBIT_EXECUTABLE_PATH = "OPAMP_FLUENTBIT_EXECUTABLE_PATH"
+FLUENTBIT_AGENT_NAME = "Fluent Bit"
+FLUENTBIT_SERVICE_NAME = "opamp-consumer-fluentbit"
+
+
+def process_consumer_config(context: ConsumerPluginConfigContext) -> dict[str, object]:
+    """Resolve the Fluent Bit executable from its plugin config block.
+
+    Args:
+        context: Fluent Bit settings and owning consumer config path.
+    """
+    return resolve_shared_supervisor_executable_config(
+        context,
+        environment_variable=ENV_FLUENTBIT_EXECUTABLE_PATH,
+    )
 
 __all__ = [
     "AbstractOpAMPClient",
@@ -180,7 +199,7 @@ class OpAMPClient(AbstractOpAMPClient):
                 logger.warning("hot reload skipped because no Fluent Bit HTTP port is configured")
                 return False
             host = str(self.config.agent_http_listen or "").strip() or "127.0.0.1"
-            if host == "0.0.0.0":
+            if host == "0.0.0.0":  # noqa: S104 - normalize an existing wildcard listener
                 host = "127.0.0.1"
             if ":" in host and not host.startswith("["):
                 host = f"[{host}]"
@@ -193,7 +212,11 @@ class OpAMPClient(AbstractOpAMPClient):
             reload_url = f"{scheme}://{host}:{int(port)}/api/v2/reload"
             response = httpx.post(reload_url, timeout=5.0)
             response.raise_for_status()
-            logger.info("triggered Fluent Bit hot reload endpoint=%s status=%s", reload_url, response.status_code)
+            logger.info(
+                "triggered Fluent Bit hot reload endpoint=%s status=%s",
+                reload_url,
+                response.status_code,
+            )
             return True
         except Exception as reload_error:  # pragma: no cover - network/runtime path
             logger.warning("failed to invoke Fluent Bit hot reload: %s", reload_error)
@@ -264,16 +287,14 @@ async def run_client(client) -> None:
 
 
 def main() -> None:
-    """Run the default Fluent Bit bootstrap flow.
-
-    Why implementation-specific: Fluent Bit can use the shared bootstrap
-    end-to-end because its config and heartbeat model match default behavior.
-    """
+    """Start Fluent Bit through the shared supervisor bootstrap."""
     run_default_client_main(
         client_class=OpAMPClient,
         config_parameters_payload_builder=_config_parameters_payload,
         load_agent_config_fn=load_agent_config,
         localhost_base=LOCALHOST_BASE,
+        agent_name=FLUENTBIT_AGENT_NAME,
+        default_service_name=FLUENTBIT_SERVICE_NAME,
     )
 
 

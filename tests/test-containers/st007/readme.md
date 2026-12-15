@@ -52,7 +52,7 @@ From the repository root:
 ```bash
 mkdir -p dist/test-reports/st007
 docker build -f tests/test-containers/st007/Dockerfile -t opamp-st007-test .
-docker run --rm --ipc=host \
+docker run --rm --name opamp-st007-test --ipc=host \
   -e OPAMP_REPO=/workspace/opamp \
   -e RESULTS_DIR=/host-output \
   -v "$PWD:/workspace/opamp:ro" \
