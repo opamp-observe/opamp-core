@@ -380,7 +380,12 @@ def _install_consumer_wheel(wheel_path: Path) -> None:
     _unpack_wheel(wheel_path)
     if STAGED_SHARED_PROJECT.exists():
         shutil.rmtree(STAGED_SHARED_PROJECT)
-    shutil.copytree(LOCAL_SHARED_PROJECT, STAGED_SHARED_PROJECT)
+    # Host virtual environments contain interpreter links that do not exist in the container.
+    shutil.copytree(
+        LOCAL_SHARED_PROJECT,
+        STAGED_SHARED_PROJECT,
+        ignore=shutil.ignore_patterns(".venv", "__pycache__", "*.egg-info"),
+    )
     _log(f"shared project staged to {STAGED_SHARED_PROJECT}")
     _run(
         [

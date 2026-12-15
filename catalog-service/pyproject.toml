@@ -35,8 +35,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "config-service==0.8.0",
   "pylint>=3.0",
   "pytest>=8.0",
+  "pytest-asyncio>=0.23",
   "pytest-cov>=7.0.0",
   "ruff>=0.15.0",
 ]
@@ -50,6 +52,7 @@ Homepage = "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opa
 Blog = "https://blog.mp3monster.org/category/technology/fluent-observability/opamp/"
 
 [tool.uv.sources]
+config-service = { path = "../config-service", editable = true }
 opamp-shared = { path = "../shared", editable = true }
 
 [tool.setuptools]

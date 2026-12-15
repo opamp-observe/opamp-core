@@ -37,6 +37,10 @@ from .components import (
 from .provider_ui import compact_provider_ui_assets
 from .runtime import CommandRuntime
 from .sbom import normalize_dist_name, requirement_name
+from .secret_baseline import (
+    LINE_NUMBER_KEY,
+    unreviewed_detect_secret_findings,
+)
 
 APP_ENABLE_DEV_FEATURES_ENV = "APP_ENABLE_DEV_FEATURES"
 AUDIT_MANIFEST_PROJECT_KEY = "project"
@@ -48,8 +52,15 @@ AUDIT_STATUS_PASSED = "passed"
 BANDIT_REPORT_FILE_NAME = "bandit.json"
 BANDIT_PIP_REQUIREMENT = "bandit>=1.9.4"
 BANDIT_TOOL_MODULE = "bandit"
+DETECT_SECRETS_GENERATED_VERSION_REGEX = (
+    r"^(?:agent_broker[/\\]opamp_broker|consumer-sim(?:[/\\]src[/\\]opamp_consumer_sim)?|"
+    r"consumer[/\\]src[/\\]opamp_consumer|provider[/\\]src[/\\]opamp_provider)"
+    r"[/\\]version\.json$"
+)
 DETECT_SECRETS_EXCLUDE_REGEX = (
     r"(^\.git/|^\.venv/|^dist/|^logs/|^runtime/|^server-state/|^dev-notes/|"
+    r"^security[/\\]\.secrets\.baseline$|"
+    f"{DETECT_SECRETS_GENERATED_VERSION_REGEX}|"
     r"^build/|/build/|^node_modules/|/node_modules/|^\.pytest_cache/|"
     r"^catalog-service/node_modules/|^config-service/node_modules/|"
     r"^provider/node_modules/)"
@@ -87,8 +98,7 @@ REPO_RUFF_SECURITY_TARGETS = (
 DETECT_SECRETS_REPORT_FILE_NAME = "detect-secrets.json"  # pragma: allowlist secret
 DETECT_SECRETS_PIP_REQUIREMENT = "detect-secrets>=1.5.0"  # pragma: allowlist secret
 DETECT_SECRETS_TOOL_MODULE = "detect_secrets"  # pragma: allowlist secret
-DETECT_SECRETS_RESULTS_KEY = "results"  # pragma: allowlist secret
-LINE_NUMBER_KEY = "line_number"
+DETECT_SECRETS_BASELINE_PATH = Path("security/.secrets.baseline")
 PIP_AUDIT_REPORT_FILE_NAME = "pip-audit.json"
 PIP_AUDIT_REPORT_DIRECTORY_NAME = "pip-audit"
 PIP_AUDIT_REQUIREMENTS_DIRECTORY_NAME = "requirements"
@@ -576,28 +586,13 @@ def _scan_for_secrets(
         file_name=DETECT_SECRETS_REPORT_FILE_NAME,
     )
     report_path.write_text(completed.stdout.strip() + "\n", encoding="utf-8")
-    flattened_findings = _flatten_detect_secrets_findings(completed.stdout)
+    baseline_path = runtime.repo_root / DETECT_SECRETS_BASELINE_PATH
+    baseline_output = baseline_path.read_text(encoding="utf-8") if baseline_path.is_file() else "{}"
+    flattened_findings = unreviewed_detect_secret_findings(completed.stdout, baseline_output)
     if not flattened_findings:
         return
     _record_detect_secret_findings(runtime, flattened_findings)
     raise RuntimeError("detect-secrets reported potential secrets")
-def _flatten_detect_secrets_findings(scan_output: str) -> list[tuple[str, int]]:
-    """Flatten detect-secrets JSON output into file and line-number pairs."""
-    payload = json.loads(scan_output.strip() or "{}")
-    findings = payload.get(DETECT_SECRETS_RESULTS_KEY, {})
-    if not isinstance(findings, dict):
-        return []
-    flattened_findings: list[tuple[str, int]] = []
-    for file_path, matches in findings.items():
-        if not isinstance(matches, list):
-            continue
-        for match in matches:
-            if not isinstance(match, dict):
-                continue
-            flattened_findings.append(
-                (str(file_path), int(match.get(LINE_NUMBER_KEY, 0) or 0))
-            )
-    return flattened_findings
 
 
 def _record_detect_secret_findings(

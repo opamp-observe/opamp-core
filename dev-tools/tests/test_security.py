@@ -16,12 +16,13 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from opamp_dev_tools import security
+from opamp_dev_tools import secret_baseline, security
 from opamp_dev_tools.components import BuildComponent
 
 
@@ -254,6 +255,66 @@ def test_detect_secrets_retains_native_json_report(monkeypatch, tmp_path: Path) 
     )
     assert report_path.read_text(encoding="utf-8") == scan_payload + "\n"
     assert runtime.commands[0][-1] == "provider"
+
+
+def test_secret_baseline_allows_reviewed_hash_but_reports_new_occurrence() -> None:
+    """A reviewed value may move lines, while a new copy still fails the gate."""
+    source_path = "config/example.py"
+    finding_type = "Secret Keyword"
+    reviewed_hash = "reviewed-hash"
+    baseline = {
+        secret_baseline.DETECT_SECRETS_RESULTS_KEY: {
+            source_path: [
+                {
+                    secret_baseline.DETECT_SECRETS_TYPE_KEY: finding_type,
+                    secret_baseline.DETECT_SECRETS_HASH_KEY: reviewed_hash,
+                    secret_baseline.LINE_NUMBER_KEY: 3,
+                }
+            ]
+        }
+    }
+    current = {
+        secret_baseline.DETECT_SECRETS_RESULTS_KEY: {
+            source_path.replace("/", "\\"): [
+                {
+                    secret_baseline.DETECT_SECRETS_TYPE_KEY: finding_type,
+                    secret_baseline.DETECT_SECRETS_HASH_KEY: reviewed_hash,
+                    secret_baseline.LINE_NUMBER_KEY: 10,
+                },
+                {
+                    secret_baseline.DETECT_SECRETS_TYPE_KEY: finding_type,
+                    secret_baseline.DETECT_SECRETS_HASH_KEY: reviewed_hash,
+                    secret_baseline.LINE_NUMBER_KEY: 12,
+                },
+            ]
+        }
+    }
+
+    unreviewed = secret_baseline.unreviewed_detect_secret_findings(
+        json.dumps(current), json.dumps(baseline)
+    )
+
+    assert unreviewed == [(source_path.replace("/", "\\"), 12)]
+
+
+def test_secret_scan_excludes_generated_metadata_on_both_path_formats() -> None:
+    """Generated version hashes and the reviewed baseline cannot become scan findings."""
+    generated_paths = (
+        "security/.secrets.baseline",
+        "agent_broker/opamp_broker/version.json",
+        "consumer-sim/src/opamp_consumer_sim/version.json",
+        "consumer-sim/version.json",
+        "consumer/src/opamp_consumer/version.json",
+        "provider/src/opamp_provider/version.json",
+    )
+    for generated_path in generated_paths:
+        for path_format in (generated_path, generated_path.replace("/", "\\")):
+            assert re.search(security.DETECT_SECRETS_EXCLUDE_REGEX, path_format)
+
+    assert not re.search(
+        security.DETECT_SECRETS_EXCLUDE_REGEX,
+        "provider/src/opamp_provider/config.json",
+    )
 
 
 def test_project_audit_writes_scoped_json_report(tmp_path: Path) -> None:
