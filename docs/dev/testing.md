@@ -149,6 +149,17 @@ ruleset. `setup-venv` installs the versioned scanner set from the `security` ext
 its TOML metadata. Packages owned by this workspace are audited from their own TOML files instead
 of being resolved from a public package index.
 
+The private runner's `all` suite uses the `ci` extra in `dev-tools/pyproject.toml` for repository
+tests and the socket test. This installs local components and their runtime dependencies in the
+test interpreter. Component tests use each component's `dev` extra. Reproduce the repository test
+environment with `uv run --project dev-tools --extra ci --extra security python -m pytest -q -s
+--import-mode=prepend tests --ignore=tests/test_socket_e2e.py`.
+
+The secret scan keeps its native JSON report and compares findings with the reviewed hashes in
+`security/.secrets.baseline`. Existing findings are accepted only for the same file, detector type,
+hash, and number of occurrences. Review new findings before updating the baseline; do not copy
+candidate secret values into issues or documentation.
+
 Pytest, Ruff, `detect-secrets`, and `pip-audit` are blocking checks. Semgrep findings and Bandit
 findings are initially report-only so maintainers can compare their unique signal with Ruff and
 agree a baseline. Scanner execution or configuration failures still fail the command. Promote a

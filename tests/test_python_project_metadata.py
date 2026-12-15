@@ -12,9 +12,8 @@
 
 """Contract tests for shared Python project packaging metadata."""
 
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 APACHE_LICENSE_DECLARATION = 'license = "Apache-2.0"'
@@ -38,6 +37,14 @@ REQUIRED_SECURITY_DEPENDENCIES = {
     "pytest-cov>=7.0.0",
     "ruff>=0.15.0",
     "semgrep>=1.185.0",
+}
+REQUIRED_CI_DEPENDENCIES = {
+    "opamp-suite[all]==0.8.0",
+    "opamp-broker==0.8.0",
+    "opamp-cli==0.8.0",
+    "opamp-consumer-sim==0.8.0",
+    "opamp-mcp-config==0.8.0",
+    "pytest-asyncio>=0.23",
 }
 SECURITY_TOOLING_PROJECT_PATH = "dev-tools/pyproject.toml"
 EXPECTED_REPOSITORY_URL = "https://github.com/opamp-observe/opamp-core"
@@ -117,6 +124,22 @@ def test_developer_tools_declares_the_security_toolchain() -> None:
         payload["project"]["optional-dependencies"]["security"]
     )
     assert REQUIRED_SECURITY_DEPENDENCIES == security_dependencies
+
+
+def test_developer_tools_declares_local_ci_components() -> None:
+    """Repository tests must install every local component through the CI extra."""
+    with (REPOSITORY_ROOT / DEV_TOOLS_PROJECT_PATH).open("rb") as project_handle:
+        payload = tomllib.load(project_handle)
+
+    ci_dependencies = set(payload["project"]["optional-dependencies"]["ci"])
+    source_names = set(payload["tool"]["uv"]["sources"])
+
+    assert ci_dependencies == REQUIRED_CI_DEPENDENCIES
+    assert "opamp-suite" in source_names
+    assert "opamp-broker" in source_names
+    assert "opamp-cli" in source_names
+    assert "opamp-consumer-sim" in source_names
+    assert "opamp-mcp-config" in source_names
 
 
 def test_catalog_service_packages_all_browser_assets() -> None:

@@ -40,6 +40,14 @@ dev = [
   "pytest-cov>=7.0.0",
   "ruff>=0.15.0",
 ]
+ci = [
+  "opamp-suite[all]==0.8.0",
+  "opamp-broker==0.8.0",
+  "opamp-cli==0.8.0",
+  "opamp-consumer-sim==0.8.0",
+  "opamp-mcp-config==0.8.0",
+  "pytest-asyncio>=0.23",
+]
 security = [
   "bandit>=1.9.4",
   "detect-secrets>=1.5.0",
@@ -53,6 +61,20 @@ security = [
   "semgrep>=1.185.0",
 ]
 
+[tool.uv.sources]
+opamp-suite = { path = "../opamp-suite", editable = true }
+opamp-broker = { path = "../agent_broker", editable = true }
+opamp-cli = { path = "../cli", editable = true }
+opamp-consumer-sim = { path = "../consumer-sim", editable = true }
+opamp-mcp-config = { path = "../mcp", editable = true }
+catalog-service = { path = "../catalog-service", editable = true }
+client-config-generator-service = { path = "../client-config-generator-service", editable = true }
+config-service = { path = "../config-service", editable = true }
+opamp-consumer = { path = "../consumer", editable = true }
+opamp-server = { path = "../provider", editable = true }
+opamp-shared = { path = "../shared", editable = true }
+svr-credentials-manager-service = { path = "../svr-credentials-mgr", editable = true }
+
 [tool.uv]
 override-dependencies = [
   "mcp==2.3.0",
@@ -61,6 +83,7 @@ override-dependencies = [
   "opentelemetry-instrumentation-requests>=0.66b2",
   "opentelemetry-instrumentation-threading>=0.66b2",
   "opentelemetry-sdk>=1.45.2",
+  "wcmatch>=11.2",
 ]
 
 [project.scripts]
