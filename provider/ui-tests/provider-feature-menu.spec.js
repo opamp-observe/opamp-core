@@ -1,3 +1,6 @@
+// Copyright 2026 opamp.info
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test } from "@playwright/test";
 
 function basenameForPath(pathValue) {
@@ -12,7 +15,11 @@ function buildAgentDescription(fields = {}) {
     .join("\n");
 }
 
-async function mockSingleClient(page, clientId = "abababababababababababababababab") {
+async function mockSingleClient(
+  page,
+  clientId = "abababababababababababababababab",
+  customCapabilities = [],
+) {
   await page.context().route(/\/api\/clients(?:\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") {
       await route.continue();
@@ -27,6 +34,7 @@ async function mockSingleClient(page, clientId = "ababababababababababababababab
             client_id: clientId,
             agent_description: "",
             capabilities: ["Reports Status", "Accepts Remote Config"],
+            custom_capabilities_reported: customCapabilities,
             current_config: "service:\n  flush: 1\n",
             current_config_version: "v1",
             requested_config: "service:\n  flush: 5\n",
@@ -199,6 +207,65 @@ test("requested configuration is read-only when config-service is available", as
 
   await expect(page.locator("#configInput")).toHaveJSProperty("readOnly", true);
   await expect(page.locator("#saveConfigBtn")).toBeDisabled();
+});
+
+test("Summary shows provider labels only for client-reported custom commands", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "with-endpoints");
+  const capability = "info.opamp.network-security-verifier";
+  await mockSingleClient(page, undefined, [capability, "org.example.unregistered"]);
+  await page.route(/\/api\/commands\/custom(?:\?.*)?$/, async route => {
+    const clientId = new URL(route.request().url()).searchParams.get("client_id");
+    await route.fulfill({
+      status: 200,
+      json: { commands: clientId ? [
+        { fqdn: capability, displayname: "Network security verifier", operation: "network-security-verifier" },
+        { fqdn: "org.example.unreported", displayname: "Unreported command", operation: "other" },
+      ] : [] },
+    });
+  });
+
+  await page.goto("/ui");
+  await page.locator("#clientBody tr").first().click();
+  const supported = page.locator("#supportedCustomCommandsValue");
+  const summaryDetailsFields = page.locator("#modalFields .summary-details-row > .field");
+  await expect(summaryDetailsFields).toHaveCount(3);
+  await expect(summaryDetailsFields.nth(0)).toContainText("Last Channel");
+  await expect(summaryDetailsFields.nth(0)).toContainText("HTTP");
+  await expect(summaryDetailsFields.nth(1)).toContainText("Capabilities");
+  await expect(summaryDetailsFields.nth(2)).toContainText("Supported Custom Commands");
+  const channelBounds = await summaryDetailsFields.nth(0).boundingBox();
+  const capabilityBounds = await summaryDetailsFields.nth(1).boundingBox();
+  const supportedBounds = await summaryDetailsFields.nth(2).boundingBox();
+  expect(capabilityBounds.x).toBeGreaterThan(channelBounds.x);
+  expect(supportedBounds.x).toBeGreaterThan(capabilityBounds.x);
+  expect(Math.abs(capabilityBounds.y - channelBounds.y)).toBeLessThan(2);
+  expect(Math.abs(supportedBounds.y - channelBounds.y)).toBeLessThan(2);
+  await page.setViewportSize({ width: 420, height: 900 });
+  const narrowChannelBounds = await summaryDetailsFields.nth(0).boundingBox();
+  const narrowCapabilityBounds = await summaryDetailsFields.nth(1).boundingBox();
+  const narrowSupportedBounds = await summaryDetailsFields.nth(2).boundingBox();
+  expect(narrowCapabilityBounds.y).toBeGreaterThan(narrowChannelBounds.y);
+  expect(narrowSupportedBounds.y).toBeGreaterThan(narrowCapabilityBounds.y);
+  await expect(supported.locator(".cap-pill")).toHaveCount(1);
+  await expect(supported).toContainText("Network security verifier");
+  await expect(supported.locator(".cap-pill")).toHaveAttribute("title", capability);
+  await expect(supported).not.toContainText("Unreported command");
+  await expect(supported).not.toContainText("org.example.unregistered");
+});
+
+test("Summary shows no supported custom commands without an agent report", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "with-endpoints");
+  await mockSingleClient(page);
+  await page.route(/\/api\/commands\/custom(?:\?.*)?$/, route => route.fulfill({
+    status: 200,
+    json: { commands: [
+      { fqdn: "info.opamp.network-security-verifier", displayname: "Network security verifier" },
+    ] },
+  }));
+
+  await page.goto("/ui");
+  await page.locator("#clientBody tr").first().click();
+  await expect(page.locator("#supportedCustomCommandsValue")).toHaveText("--");
 });
 
 test("requested configuration stays editable without config-service", async ({ page }, testInfo) => {

@@ -335,6 +335,13 @@ owns request IDs, result interpretation, and any separate history storage. Exist
 pair-based built-in commands retain their wire format. Component entry points
 register any extension API or UI routes under the provider's normal route auth.
 
+The client Summary tab lists supported custom commands by matching the agent's
+reported capability FQDNs with installed provider command metadata. It displays
+the provider's command label for each match; a command installed only on the
+provider is not shown as supported by that client. The Summary tab places Last
+Channel, Capabilities, and Supported Custom Commands in a three-column row when
+there is room, and stacks them on narrow screens.
+
 For example, a separately built wheel can declare:
 
 ```toml
