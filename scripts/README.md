@@ -63,6 +63,8 @@ These older script-style responsibilities now live in the developer CLI:
 
 - `security_checks.py` remains useful for the full-repo security gate and for
   callers that still expect a plain script entrypoint.
+- `render_mermaid_png.sh` uses the `node` executable on `PATH` with the local
+  Mermaid CLI installation under `tools/mermaid`.
 - `setup_local_venv.sh`, `setup_local_venv.ps1`, and `setup_local_venv.bat`
   are convenience wrappers for the CLI's `setup-venv` command. Pass
   `--dry-run`, `--skip-node`, or other supported `setup-venv` options after
