@@ -62,9 +62,9 @@ build-backend = "hatchling.build"
 [project]
 name = "my-consumer-plugin"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-  "opamp-consumer>=0.4.1",
+  "opamp-consumer>0.8.0",
 ]
 
 [project.entry-points."opamp_consumer.plugins"]

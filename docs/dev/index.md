@@ -19,7 +19,8 @@ Developer-focused documentation for code structure, implementation details, exte
 ## Guides
 
 - [Provider Command And Event Flow Guide](<server(provider)/provider_command_and_event_flow_guide.md>)
-- [Adding Your Own Custom Action](adding_your_own_custom_action.md)
+- [Custom Command Extension Template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md)
+- [ChatOps Extension in Core](chatops_extension.md)
 - [Command Process Implementation Note](command_process_implementation_note.md)
 - [Implementation Philosophy](implementation_philosophy.md)
 - [Component Versioning](component_versioning.md)

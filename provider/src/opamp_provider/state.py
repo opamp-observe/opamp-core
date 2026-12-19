@@ -792,9 +792,17 @@ class ClientStore:
         return record
 
     def add_event(
-        self, client_id: str, *, description: str, max_events: int
+        self, client_id: str, *, description: str, max_events: int,
+        direction: str = "sent",
     ) -> ClientRecord:
-        """Append an event and retain only the latest max_events entries."""
+        """Append an event with its transport direction and retain the latest entries.
+
+        Args:
+            client_id: Authenticated client whose timeline receives the event.
+            description: Text displayed by the existing UI timeline.
+            max_events: Maximum number of retained events for this client.
+            direction: ``received`` for agent results, otherwise ``sent``.
+        """
         with self._lock:
             record = self._clients.get(client_id)
             if record is None:
@@ -803,7 +811,7 @@ class ClientStore:
                     heartbeat_frequency=self._default_heartbeat_frequency,
                 )
                 self._clients[client_id] = record
-            event = EventHistory(event_description=description)
+            event = EventHistory(event_description=description, event_direction=direction)
             self._append_history_event(record, event, max_events=max_events)
         self._capture_metrics_snapshot()
         return record

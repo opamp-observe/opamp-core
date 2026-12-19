@@ -18,10 +18,6 @@ from opamp_provider.command_implementations.command_chatops import (
     CHATOPCOMMAND_CAPABILITY,
     CHATOPCOMMAND_TYPE,
 )
-from opamp_provider.command_implementations.command_nullcommand import (
-    NULLCOMMAND_CAPABILITY,
-    NULLCOMMAND_TYPE,
-)
 from opamp_provider.command_implementations.command_shutdown_agent import (
     SHUTDOWN_AGENT_CAPABILITY,
     SHUTDOWN_AGENT_TYPE,
@@ -135,30 +131,6 @@ def test_command_object_factory_creates_shutdownagent() -> None:
     assert obj.get_user_parameter_schema() == []
 
 
-def test_command_object_factory_creates_nullcommand() -> None:
-    """Verify null command creation by mapping `custom/nullcommand` through the factory and checking metadata defaults."""
-    obj = command_object_factory(
-        classifier="custom",
-        key_values={
-            "classifier": "custom",
-            "operation": "nullcommand",
-            "action": "nullcommand",
-        },
-    )
-
-    assert obj.get_command_classifier() == "custom"
-    assert obj.get_key_value_dictionary()["action"] == "nullcommand"
-    assert obj.getdisplayname() == "Null Command"
-    assert obj.get_user_parameter_schema() == [
-        {
-            "parametername": "dummyValue",
-            "type": "string",
-            "description": "Dummy value used for nullcommand log output on the consumer.",
-            "isrequired": False,
-        },
-    ]
-
-
 def test_chatopcommand_generates_custom_message_with_reverse_fqdn_capability() -> None:
     """Verify chatops command message encoding by calling `to_custom_message` and asserting capability/type plus JSON-encoded payload."""
     obj = ChatOpCommand()
@@ -200,31 +172,6 @@ def test_shutdownagent_generates_custom_message_with_reverse_fqdn_capability() -
     assert message.type == SHUTDOWN_AGENT_TYPE
 
 
-def test_nullcommand_generates_custom_message_with_reverse_fqdn_capability() -> None:
-    """Verify null command wire message by converting the factory object and asserting expected capability/type constants."""
-    obj = command_object_factory(
-        classifier="custom",
-        key_values={
-            "classifier": "custom",
-            "operation": "nullcommand",
-            "action": "nullcommand",
-            "dummyValue": "hello-test",
-        },
-    )
-    message = obj.to_custom_message()
-    assert message.capability == NULLCOMMAND_CAPABILITY
-    assert message.type == NULLCOMMAND_TYPE
-    assert message.data == json.dumps(
-        {
-            "action": "nullcommand",
-            "classifier": "custom",
-            "dummyValue": "hello-test",
-            "operation": "nullcommand",
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-
-
 def test_command_object_factory_rejects_unknown_mapping() -> None:
     """Verify invalid classifier/action pairs fail by asserting `command_object_factory` raises `ValueError`."""
     with pytest.raises(ValueError):
@@ -238,7 +185,6 @@ def test_command_registry_discovers_supported_commands_on_startup() -> None:
     """Verify registry defaults by reading registered keys and asserting known custom commands exist while standard restart is excluded."""
     keys = get_registered_command_keys(includedisplayname=False)
     assert ("custom", "chatopcommand") in keys
-    assert ("custom", "nullcommand") in keys
     assert ("custom", "shutdownagent") in keys
     assert ("command", "restart") not in keys
 
@@ -257,7 +203,6 @@ def test_available_command_list_excludes_opamp_standard_entries() -> None:
     """Verify available-command list filtering by asserting only custom commands are present when standard commands are excluded."""
     keys = get_available_command_keys(includedisplayname=False)
     assert ("custom", "chatopcommand") in keys
-    assert ("custom", "nullcommand") in keys
     assert ("custom", "shutdownagent") in keys
     assert ("command", "restart") not in keys
 
@@ -267,7 +212,6 @@ def test_registered_command_list_returns_display_map_by_default() -> None:
     commands = get_registered_command_keys()
     assert commands == {
         CHATOPCOMMAND_CAPABILITY: "ChatOps Command",
-        NULLCOMMAND_CAPABILITY: "Null Command",
         SHUTDOWN_AGENT_CAPABILITY: "Shutdown Agent",
     }
 
@@ -276,7 +220,7 @@ def test_command_metadata_returns_custom_schema_with_display_name() -> None:
     """Verify custom command metadata shape by indexing entries per operation and asserting fqdn, display fields, and sanitized schema rows."""
     metadata = get_command_metadata(parameter_exclude_opamp_standard=True, custom_only=True)
     entries = {entry["operation"]: entry for entry in metadata}
-    assert set(entries.keys()) == {"chatopcommand", "nullcommand", "shutdownagent"}
+    assert set(entries.keys()) == {"chatopcommand", "shutdownagent"}
     entry = entries["chatopcommand"]
     assert entry["fqdn"] == CHATOPCOMMAND_CAPABILITY
     assert entry["displayname"] == "ChatOps Command"
@@ -301,38 +245,22 @@ def test_command_metadata_returns_custom_schema_with_display_name() -> None:
         == "Instruction for telling an agent to shutdown"
     )
     assert entries["shutdownagent"]["schema"] == []
-    assert entries["nullcommand"]["fqdn"] == NULLCOMMAND_CAPABILITY
-    assert entries["nullcommand"]["displayname"] == "Null Command"
-    assert (
-        entries["nullcommand"]["description"]
-        == "Null command provides a means to check the custom command configuration without impact"
-    )
-    assert entries["nullcommand"]["schema"] == [
-        {
-            "parametername": "dummyValue",
-            "type": "string",
-            "description": "Dummy value used for nullcommand log output on the consumer.",
-            "isrequired": False,
-        },
-    ]
 
 
 def test_command_registry_exposes_reverse_fqdn_map() -> None:
     """Verify reverse-FQDN lookup map by checking registry contents and `get_command_fqdn` return values for known and unknown operations."""
     fqdns = get_registered_command_fqdns()
     assert ("custom", "chatopcommand") in fqdns
-    assert ("custom", "nullcommand") in fqdns
     assert ("custom", "shutdownagent") in fqdns
     assert fqdns[("custom", "chatopcommand")] == CHATOPCOMMAND_CAPABILITY
-    assert fqdns[("custom", "nullcommand")] == NULLCOMMAND_CAPABILITY
     assert fqdns[("custom", "shutdownagent")] == SHUTDOWN_AGENT_CAPABILITY
     assert (
         get_command_fqdn(classifier="custom", operation="chatopcommand")
         == CHATOPCOMMAND_CAPABILITY
     )
     assert (
-        get_command_fqdn(classifier="custom", operation="nullcommand")
-        == NULLCOMMAND_CAPABILITY
+        get_command_fqdn(classifier="custom", operation="unregistered-command")
+        == ""
     )
     assert (
         get_command_fqdn(classifier="custom", operation="shutdownagent")
@@ -345,6 +273,5 @@ def test_custom_capabilities_list_excludes_empty_or_none_capabilities() -> None:
     """Verify capability list sanitization by asserting known custom capabilities remain and empty entries are removed."""
     capabilities = get_custom_capabilities_list()
     assert CHATOPCOMMAND_CAPABILITY in capabilities
-    assert NULLCOMMAND_CAPABILITY in capabilities
     assert SHUTDOWN_AGENT_CAPABILITY in capabilities
     assert all(capability for capability in capabilities)

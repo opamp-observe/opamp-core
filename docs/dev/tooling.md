@@ -140,8 +140,7 @@ Core runtime libraries declared across components include:
   [pandas](https://pandas.pydata.org/).
 - Credentials: [keyring](https://keyring.readthedocs.io/) and
   [keyrings.cryptfile](https://pypi.org/project/keyrings.cryptfile/).
-- Python 3.10 compatibility: [tomli](https://github.com/hukkin/tomli) supplies
-  TOML parsing where the standard-library `tomllib` module is unavailable.
+- TOML parsing: Python 3.12 includes the standard-library `tomllib` module.
 
 ## Python Quality, Test, and Security Tools
 

@@ -29,6 +29,7 @@ WIRE_CAPABILITY_KEY = "_custom_capability"
 WIRE_TYPE_KEY = "_custom_type"
 WIRE_DATA_KEY = "_custom_data_b64"
 COMMAND_ID_KEY = "command_id"
+MAX_RESULT_EVENT_LENGTH = 512
 
 
 class CustomCommandABC(ABC):
@@ -56,8 +57,13 @@ class CustomCommandABC(ABC):
     def build_message(self, agent_id: str, request: Any) -> opamp_pb2.CustomMessage:
         """Build a request and record pending history if this command tracks results."""
 
-    def handle_result(self, agent_id: str, message: opamp_pb2.CustomMessage) -> None:
-        """Accept a result from an authenticated agent; tracking is optional."""
+    def handle_result(self, agent_id: str, message: opamp_pb2.CustomMessage) -> str | None:
+        """Accept a result and optionally return a safe UI event summary.
+
+        Args:
+            agent_id: Authenticated client ID established by core transport.
+            message: Returned custom message for this command's capability.
+        """
 
     @property
     def display_name(self) -> str:
@@ -199,19 +205,25 @@ def queued_message(values: dict[str, str]) -> opamp_pb2.CustomMessage:
     )
 
 
-def dispatch_result(agent_id: str, message: opamp_pb2.CustomMessage) -> None:
-    """Route an authenticated result to its owner and isolate callback failures."""
+def dispatch_result(agent_id: str, message: opamp_pb2.CustomMessage) -> str | None:
+    """Route an authenticated result and return its bounded UI event summary."""
     for command in installed_commands().values():
         if command.capability == message.capability:
             try:
-                command.handle_result(agent_id, message)
+                summary = command.handle_result(agent_id, message)
+                if summary is None:
+                    return None
+                if not isinstance(summary, str):
+                    raise TypeError("custom command result summary must be text")
+                return summary.strip()[:MAX_RESULT_EVENT_LENGTH] or None
             except Exception:  # pylint: disable=broad-exception-caught
                 logging.getLogger(__name__).exception(
                     "Custom command result callback failed capability=%s agent_id=%s",
                     message.capability,
                     agent_id,
                 )
-            return
+            return None
+    return None
 
 
 __all__ = [

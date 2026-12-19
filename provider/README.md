@@ -312,7 +312,7 @@ For Linux `systemd` and Windows service examples for provider and consumer deplo
 
 For the shared provider+consumer guide on implementing and deploying custom actions:
 
-- `../docs/dev/adding_your_own_custom_action.md`
+- `https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md`
 
 Separately installed custom commands register a factory or zero-argument class in the
 `opamp_provider.custom_commands` entry-point group. The object implements
@@ -326,7 +326,7 @@ specific version in Global Settings. Otherwise the Version tab uses its Python
 distribution version when unambiguous, then the core provider package version.
 
 `POST /api/clients/<client_id>/commands` accepts
-`{"command_id":"network-security-verifier","parameters":{...}}` for an installed
+`{"command_id":"sample-installed-command","parameters":{...}}` for an installed
 command after that client advertises its capability. The provider stores the
 implementation-built request and sends it in `ServerToAgent.custom_message` at the
 next check-in. HTTP and WebSocket `AgentToServer.custom_message` results reach the
@@ -346,7 +346,7 @@ For example, a separately built wheel can declare:
 
 ```toml
 [project.entry-points."opamp_provider.custom_commands"]
-network_security = "network_security_provider.command:create_command"
+sample_command = "sample_provider.command:create_command"
 ```
 
 ## Web UI

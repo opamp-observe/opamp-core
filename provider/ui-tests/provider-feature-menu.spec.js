@@ -19,6 +19,7 @@ async function mockSingleClient(
   page,
   clientId = "abababababababababababababababab",
   customCapabilities = [],
+  events = [],
 ) {
   await page.context().route(/\/api\/clients(?:\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") {
@@ -40,7 +41,7 @@ async function mockSingleClient(
             requested_config: "service:\n  flush: 5\n",
             requested_config_version: "v2",
             disconnected: false,
-            events: [],
+            events,
             first_seen: "2026-06-03T08:00:00Z",
             last_channel: "HTTP",
             last_communication: "2026-06-03T08:05:00Z",
@@ -63,6 +64,21 @@ async function mockSingleClient(
 
   return clientId;
 }
+
+test("received installed command result appears in client history", async ({ page }) => {
+  const summary = "Sample command completed at 2026-12-19T12:00:00+00:00";
+  await mockSingleClient(page, undefined, [], [{
+    event_time: "2026-12-19T12:00:01+00:00",
+    event_description: summary,
+    event_direction: "received",
+  }]);
+
+  await page.goto("/ui");
+  await page.locator("#clientBody tr").first().click();
+  await page.locator("#historyTabBtn").click();
+  await expect(page.locator("#eventsHistoryList .history-description-cell")).toHaveText(summary);
+  await expect(page.locator("#eventsHistoryList .history-direction-received")).toBeVisible();
+});
 
 async function mockFilterClients(page) {
   await page.context().route(/\/api\/clients(?:\?.*)?$/, async (route) => {
@@ -211,14 +227,14 @@ test("requested configuration is read-only when config-service is available", as
 
 test("Summary shows provider labels only for client-reported custom commands", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "with-endpoints");
-  const capability = "info.opamp.network-security-verifier";
+  const capability = "org.example.sample-command";
   await mockSingleClient(page, undefined, [capability, "org.example.unregistered"]);
   await page.route(/\/api\/commands\/custom(?:\?.*)?$/, async route => {
     const clientId = new URL(route.request().url()).searchParams.get("client_id");
     await route.fulfill({
       status: 200,
       json: { commands: clientId ? [
-        { fqdn: capability, displayname: "Network security verifier", operation: "network-security-verifier" },
+        { fqdn: capability, displayname: "Sample custom command", operation: "sample-command" },
         { fqdn: "org.example.unreported", displayname: "Unreported command", operation: "other" },
       ] : [] },
     });
@@ -247,7 +263,7 @@ test("Summary shows provider labels only for client-reported custom commands", a
   expect(narrowCapabilityBounds.y).toBeGreaterThan(narrowChannelBounds.y);
   expect(narrowSupportedBounds.y).toBeGreaterThan(narrowCapabilityBounds.y);
   await expect(supported.locator(".cap-pill")).toHaveCount(1);
-  await expect(supported).toContainText("Network security verifier");
+  await expect(supported).toContainText("Sample custom command");
   await expect(supported.locator(".cap-pill")).toHaveAttribute("title", capability);
   await expect(supported).not.toContainText("Unreported command");
   await expect(supported).not.toContainText("org.example.unregistered");
@@ -259,7 +275,7 @@ test("Summary shows no supported custom commands without an agent report", async
   await page.route(/\/api\/commands\/custom(?:\?.*)?$/, route => route.fulfill({
     status: 200,
     json: { commands: [
-      { fqdn: "info.opamp.network-security-verifier", displayname: "Network security verifier" },
+      { fqdn: "org.example.sample-command", displayname: "Sample custom command" },
     ] },
   }));
 

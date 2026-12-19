@@ -163,13 +163,13 @@ Custom capability handlers are documented here:
 
 That guide includes:
 
-1. built-in handlers (`ChatOpsCommand`, `ShutdownCommand`, `NullCommand`)
+1. built-in handlers (`ChatOpsCommand`, `ShutdownCommand`); additional handlers come from installed entry points
 2. runtime discovery and execution flow
 3. implementation and deployment checklist for adding a new handler
 
 Shared provider+consumer custom action implementation/deployment guide:
 
-- `../docs/dev/adding_your_own_custom_action.md`
+- `https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md`
 
 ## Update Controllers
 
@@ -306,7 +306,7 @@ For example, a separately built wheel can declare:
 
 ```toml
 [project.entry-points."opamp_consumer.custom_handlers"]
-network_security = "network_security_consumer.handler:NetworkSecurityHandler"
+sample_command = "sample_consumer.handler:SampleCommandHandler"
 ```
 
 Authorization mode behavior:

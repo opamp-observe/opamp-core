@@ -403,7 +403,7 @@ See:
 - [Development docs index](dev/index.md)
 - [Design and implementation philosophy](dev/implementation_philosophy.md)
 - [Command implementation notes](dev/command_process_implementation_note.md)
-- [Adding your own custom action](dev/adding_your_own_custom_action.md)
+- [Custom command extension template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md)
 - [Component versioning](dev/component_versioning.md)
 - [UI consistency checklist](dev/ui_consistency_checklist.md)
 - [Provider UI minification process](dev/dev-processes/minification_process.md)

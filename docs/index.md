@@ -100,7 +100,7 @@ Primary repository-wide build outputs now include independent artefacts for:
 - [Development docs index](dev/index.md) — implementation internals, extension points, build workflows, and source diagrams.
 - [Design & Implementation principles](dev/implementation_philosophy.md) — project architecture and engineering principles.
 - [Command_process_implementation_notes](dev/command_process_implementation_note.md) — command API/queue/dispatch implementation details.
-- [How to add_your_own_custom_action](dev/adding_your_own_custom_action.md) — how to implement and deploy a custom provider+consumer action using `nullcommand` as the baseline.
+- [Custom command extension template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md) — independent provider and consumer package examples.
 - [Client (consumer)_diagram (in Mermaid format)](<dev/client(consumer)/consumer_client_diagram.md>) — consumer client architecture and runtime relationship diagrams.
 - [Server (provider)_server_diagrams (in Mermaid format)](<dev/server(provider)/provider_server_diagram.md>) — provider/server Mermaid source diagrams.
 - [Client (consumer) use of mixins](<dev/client(consumer)/consumer_mixins.md>) — how consumer mixins are composed, dispatched, and overridden.
