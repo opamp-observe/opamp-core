@@ -105,7 +105,7 @@ npm run ui:test -- --list
 
 ## Prerequisites
 1. Node.js with `npm` / `npx`
-2. Python 3.10+
+2. Python 3.12+
 3. Linux browser runtime dependencies required by Playwright Chromium
 
 ## Install and run manually

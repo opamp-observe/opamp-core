@@ -142,6 +142,9 @@ Core runtime libraries declared across components include:
   [keyrings.cryptfile](https://pypi.org/project/keyrings.cryptfile/).
 - TOML parsing: Python 3.12 includes the standard-library `tomllib` module.
 
+Core distributions require Python 3.12 or newer in their package metadata. The
+repository `.python-version`, CI jobs, and container test images use Python 3.12.
+
 ## Python Quality, Test, and Security Tools
 
 | Tool | How it is used |

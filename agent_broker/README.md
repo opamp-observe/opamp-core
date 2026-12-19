@@ -59,7 +59,7 @@ existing `fluent-opamp` MCP-enabled service.
 
 ## Pre-requisites
 
-- Python 3.11+
+- Python 3.12+
 - Slack app credentials:
   - bot token
   - signing secret

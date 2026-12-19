@@ -101,7 +101,7 @@ AWS references:
 ## Prerequisites
 
 - AWS CLI v2 configured for the target account
-- Python 3.10 or newer
+- Python 3.12 or newer
 - `uv` for cross-platform wheel builds
 - Bash, Windows PowerShell 5.1, or PowerShell 7
 - `tar`
