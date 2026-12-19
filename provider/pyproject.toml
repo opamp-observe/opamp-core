@@ -16,10 +16,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "opamp-server"
-version = "0.8.0"
+version = "0.9.0"
 description = "OpAMP Server - upstream source https://github.com/opamp-observe/opamp-core "
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "Phil Wilkins" }]
 keywords = ["opamp", "observability", "otel", "server", "control-plane"]
@@ -27,7 +27,7 @@ dependencies = [
   "anyio>=4.14.2",
   "authlib>=1.9.1",
   "certifi>=2026.10.19",
-  "opamp-shared==0.8.0",
+  "opamp-shared==0.9.0",
   "quart>=0.19",
   "pydantic>=2.6",
   "protobuf>=5.27",
@@ -90,7 +90,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]

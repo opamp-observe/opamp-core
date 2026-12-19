@@ -4,10 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "opamp-broker"
-version = "0.8.0"
+version = "0.9.0"
 description = "OpAMP conversation broker package for standalone wheel deployment"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "opamp.info" }]
 keywords = ["opamp", "observability", "broker", "chatops", "automation"]
@@ -24,7 +24,7 @@ dependencies = [
   "opentelemetry-instrumentation-logging",
   "pydantic>=2.9.2",
   "httpx>=0.27.2",
-  "opamp-shared==0.8.0",
+  "opamp-shared==0.9.0",
   "python-dotenv>=1.0.1",
   "pandas>=2.2.0",
 ]
@@ -74,7 +74,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 src = ["opamp_broker", "tests"]
 
 [tool.ruff.lint]

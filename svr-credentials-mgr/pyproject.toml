@@ -10,10 +10,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "svr-credentials-manager-service"
-version = "0.2.0"
+version = "0.3.0"
 description = "Manage named OpAMP server-to-agent connection credentials."
 readme = "readme.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "Phil Wilkins" }]
 keywords = ["opamp", "credentials", "keyring", "connection-settings"]
@@ -55,7 +55,7 @@ exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]

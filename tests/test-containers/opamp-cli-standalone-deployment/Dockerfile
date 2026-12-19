@@ -10,12 +10,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM python:3.11-slim AS wheel-builder
+FROM python:3.12-slim AS wheel-builder
 
 COPY cli /build/cli
 RUN python -m pip wheel --wheel-dir /wheels /build/cli
 
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 LABEL opamp-observe.managed="true"
 

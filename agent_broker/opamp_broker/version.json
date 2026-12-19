@@ -1,10 +1,10 @@
 {
   "component": "broker",
-  "effective_label": "0.8.0",
-  "generated_at_utc": "2026-12-16T23:11:26+00:00",
-  "git_commit": "927147f0c432",
-  "git_commit_date": "2026-12-15T22:13:53Z",
-  "git_commit_date_friendly": "15 Dec 2026 22:13:53 UTC+00:00",
+  "effective_label": "0.9.0",
+  "generated_at_utc": "2026-12-19T20:34:13+00:00",
+  "git_commit": "a409287379d6",
+  "git_commit_date": "2026-12-16T23:11:26Z",
+  "git_commit_date_friendly": "16 Dec 2026 23:11:26 UTC+00:00",
   "git_label": "v0.7",
-  "version": "0.8.0 927147f0c432 (15 Dec 2026 22:13:53 UTC+00:00)"
+  "version": "0.9.0 a409287379d6 (16 Dec 2026 23:11:26 UTC+00:00)"
 }
