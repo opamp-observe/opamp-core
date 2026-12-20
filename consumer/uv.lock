@@ -932,6 +932,7 @@ name = "opamp-consumer"
 version = "0.9.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "defusedxml" },
     { name = "grpcio-tools" },
     { name = "httpx" },
@@ -950,7 +951,6 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
-    { name = "cryptography" },
     { name = "pylint" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -960,7 +960,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42.0" },
+    { name = "cryptography", specifier = ">=42.0" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "grpcio-tools", specifier = ">=1.60" },
     { name = "httpx", specifier = ">=0.27" },

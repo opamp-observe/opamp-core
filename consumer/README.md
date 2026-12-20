@@ -43,6 +43,7 @@ This document remains the detailed consumer-side configuration and launch guide.
   - [Agent Capability Reference](#agent-capability-reference)
   - [Built-In Implementation Matrix](#built-in-implementation-matrix)
   - [Connection Settings](#connection-settings)
+  - [Certificate Utilities](#certificate-utilities)
   - [Fluent Bit Comment Metadata](#fluent-bit-comment-metadata)
   - [CLI Example](#cli-example)
   - [Running As A Service/Daemon](#running-as-a-servicedaemon)
@@ -324,6 +325,29 @@ TLS transport behavior:
 - WebSocket mode normalizes URL scheme before connecting:
   - `http://...` -> `ws://...`
   - `https://...` -> `wss://...`
+
+## Certificate Utilities
+
+`opamp_consumer.certificate_utils` provides certificate expiry lookup and CSR
+generation for consumer integrations:
+
+```python
+from opamp_consumer.certificate_utils import generate_csr, get_certificate_expiry_date
+
+expiry_utc = get_certificate_expiry_date("certs/consumer.crt")
+csr_path = generate_csr(
+    "certs/consumer.key",
+    "certs/consumer.csr",
+    "consumer.example.com",
+    dns_names=["consumer.example.com"],
+)
+```
+
+The expiry lookup accepts PEM or DER certificates and returns a timezone-aware
+UTC `datetime`. CSR generation reads an existing PEM private key and writes a
+PEM CSR. For encrypted keys, pass the key password as `password=b"..."`.
+The expiry date and generated CSR are logged at `DEBUG` only. The private key
+and password are never logged.
 
 ## Default Capabilities
 

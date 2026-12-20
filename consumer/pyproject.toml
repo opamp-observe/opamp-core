@@ -24,6 +24,7 @@ license = "Apache-2.0"
 authors = [{ name = "Phil Wilkins" }]
 keywords = ["opamp", "observability", "agent", "consumer", "supervisor"]
 dependencies = [
+  "cryptography>=42.0",
   "defusedxml>=0.7.1",
   "protobuf>=5.27",
   "grpcio-tools>=1.60",
@@ -42,7 +43,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "cryptography>=42.0",
   "pylint>=3.0",
   "pytest>=8.0",
   "pytest-asyncio>=0.23",
