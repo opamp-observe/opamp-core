@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# ruff: noqa: S104, S108 - Bind addresses and snapshot paths are test fixtures.
+
 import logging
 import pathlib
 import sys
@@ -17,6 +19,30 @@ import sys
 from opamp_provider import config as provider_config
 from opamp_provider import server as provider_server
 from opamp_provider.config import ProviderConfig, ProviderTLSConfig
+
+
+def test_server_registers_plugin_without_starting_app(monkeypatch) -> None:
+    """Run the provider plugin command before loading runtime settings."""
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["opamp-provider", "--register-plugin", "./example-plugin"],
+    )
+    monkeypatch.setattr(
+        provider_server,
+        "run_plugin_cli_action",
+        lambda args, *, entry_point_group, additional_entry_point_groups: calls.append(
+            (args.register_plugin, entry_point_group)
+        ) or True,
+    )
+    monkeypatch.setattr(
+        provider_server,
+        "_load_provider_runtime_config",
+        lambda args, *, logger: (_ for _ in ()).throw(AssertionError("runtime config was loaded")),
+    )
+    provider_server.main()
+    assert calls == [("./example-plugin", "opamp_provider.plugins")]
 
 
 def test_server_main_invokes_app(monkeypatch) -> None:

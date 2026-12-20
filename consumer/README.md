@@ -47,6 +47,8 @@ This document remains the detailed consumer-side configuration and launch guide.
   - [CLI Example](#cli-example)
   - [Running As A Service/Daemon](#running-as-a-servicedaemon)
   - [Installed CLI Commands](#installed-cli-commands)
+  - [Plugin Registration CLI](#plugin-registration-cli)
+  - [Built-In Plugin Registry](#built-in-plugin-registry)
   - [Elastic Heartbeat Consumer](#elastic-heartbeat-consumer)
   - [Fluentd Consumer](#fluentd-consumer)
     - [Required Fluentd Monitor Source](#required-fluentd-monitor-source)
@@ -453,6 +455,28 @@ When installed as a package, console scripts are available:
 
 Each consumer `--help` response prints JSON config/help content and includes
 `component_version` (git commit/date derived version metadata).
+
+## Plugin Registration CLI
+
+The unified `opamp-consumer` command can install or remove a packaged plugin
+without starting a consumer. Use a local source folder with Python packaging
+metadata, a local wheel, or an HTTP(S) wheel URL:
+
+```powershell
+opamp-consumer --register-plugin ./plugins/my-consumer-plugin
+opamp-consumer --unregister-plugin ./plugins/my-consumer-plugin
+opamp-consumer --register-plugin ./dist/my_consumer_plugin-1.0-py3-none-any.whl
+opamp-consumer --register-plugin https://example.org/my_consumer_plugin-1.0-py3-none-any.whl
+```
+
+The plugin package must declare its service type in
+`[project.entry-points."opamp_consumer.plugins"]`. Registration installs the
+package in the active Python environment; unregistration uses the original
+source to uninstall it. Restart the consumer after either action, and select
+the installed plugin through `consumer.service_type` in the runtime config.
+Use the same Python environment for the CLI and running consumer.
+If a package supplies both provider and consumer plugins, uninstalling it
+removes both from that environment.
 
 ## Built-In Plugin Registry
 

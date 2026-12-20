@@ -301,6 +301,33 @@ You can override selected config values at runtime:
 - `--log-level` overrides `provider.log_level`.
 - `--restore` restores from latest snapshot for the configured `state_file_prefix`.
 - `--restore <snapshot_file>` restores from an explicit snapshot file path.
+- `--register-plugin <source>` installs a packaged provider plugin from a local folder, wheel, or HTTP(S) wheel URL, then exits.
+- `--unregister-plugin <source>` uninstalls a plugin registered from the same source, then exits.
+
+Plugin source folders need Python packaging metadata. A provider plugin package must
+declare a callable in `[project.entry-points."opamp_provider.plugins"]` in its
+`pyproject.toml`. The callable receives the Quart app and registers its routes or
+features. Installed plugin callbacks are loaded at provider startup alongside
+`component-entry-points.quart`. Restart the provider after either plugin action.
+Packages declaring only `opamp_provider.custom_commands` entry points are also
+accepted; those commands are discovered by the provider's command registry.
+
+```toml
+[project.entry-points."opamp_provider.plugins"]
+my_feature = "my_provider_plugin.integration:register_feature"
+```
+
+```powershell
+opamp-provider --register-plugin ./plugins/my-provider-plugin
+opamp-provider --unregister-plugin ./plugins/my-provider-plugin
+opamp-provider --register-plugin ./dist/my_provider_plugin-1.0-py3-none-any.whl
+opamp-provider --register-plugin https://example.org/my_provider_plugin-1.0-py3-none-any.whl
+```
+
+Run these commands using the same Python environment as the provider. The source
+used to unregister can be the original relative folder path, wheel path, or URL.
+Uninstalling a package that supplies both provider and consumer plugins removes
+both from that environment.
 
 ## Running As A Service/Daemon
 

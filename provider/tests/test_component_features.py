@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 from opamp_provider import component_features
 from opamp_provider.component_features import (
@@ -196,3 +197,25 @@ def test_registration_continues_after_optional_component_failure(
 
     assert registered == ["pkg.available:register"]
     assert configured == entries
+
+
+def test_provider_discovers_installed_plugin_entry_points(tmp_path: Path, monkeypatch) -> None:
+    """Include installed provider callbacks without requiring a config edit."""
+    config_path = tmp_path / "opamp.json"
+    config_path.write_text("{}", encoding="utf-8")
+
+    class FakeEntryPoints(list):
+        """Provide the select API used by modern importlib metadata."""
+
+        def select(self, *, group: str) -> list[SimpleNamespace]:
+            """Return plugin entries for the requested provider group.
+
+            Args:
+                group: Installed entry point group name.
+            """
+            assert group == component_features.PROVIDER_PLUGIN_ENTRY_POINT_GROUP
+            return [SimpleNamespace(value="example_plugin:register")]
+
+    monkeypatch.setattr(component_features.metadata, "entry_points", FakeEntryPoints)
+    entries = resolve_provider_component_entries(config_path=config_path)
+    assert [entry.entry_point for entry in entries] == ["example_plugin:register"]

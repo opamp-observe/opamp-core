@@ -18,6 +18,7 @@ import logging
 import pathlib
 import sys
 from dataclasses import dataclass
+from importlib import metadata
 from typing import Any
 
 from shared.opamp_config import (
@@ -27,6 +28,8 @@ from shared.opamp_config import (
     register_component_entry_points,
     resolve_component_entry_points_from_payload,
 )
+
+PROVIDER_PLUGIN_ENTRY_POINT_GROUP = "opamp_provider.plugins"
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,12 @@ def resolve_provider_component_entries(
         runtime_key=CFG_COMPONENT_ENTRY_POINTS_QUART,
         default_entry_points=(),
     )
+    plugin_points = metadata.entry_points().select(group=PROVIDER_PLUGIN_ENTRY_POINT_GROUP)
+    configured = {entry.entry_point for entry in entries}
+    for plugin_point in plugin_points:
+        if plugin_point.value not in configured:
+            entries.append(ComponentEntryPoint(entry_point=plugin_point.value))
+            configured.add(plugin_point.value)
     try:
         # pylint: disable-next=import-outside-toplevel
         from catalog_service.config import catalog_component_entry_from_payload
