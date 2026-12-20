@@ -43,10 +43,13 @@ This document remains the detailed consumer-side configuration and launch guide.
   - [Agent Capability Reference](#agent-capability-reference)
   - [Built-In Implementation Matrix](#built-in-implementation-matrix)
   - [Connection Settings](#connection-settings)
+  - [Certificate Utilities](#certificate-utilities)
   - [Fluent Bit Comment Metadata](#fluent-bit-comment-metadata)
   - [CLI Example](#cli-example)
   - [Running As A Service/Daemon](#running-as-a-servicedaemon)
   - [Installed CLI Commands](#installed-cli-commands)
+  - [Plugin Registration CLI](#plugin-registration-cli)
+  - [Built-In Plugin Registry](#built-in-plugin-registry)
   - [Elastic Heartbeat Consumer](#elastic-heartbeat-consumer)
   - [Fluentd Consumer](#fluentd-consumer)
     - [Required Fluentd Monitor Source](#required-fluentd-monitor-source)
@@ -163,13 +166,13 @@ Custom capability handlers are documented here:
 
 That guide includes:
 
-1. built-in handlers (`ChatOpsCommand`, `ShutdownCommand`, `NullCommand`)
+1. built-in handlers (`ChatOpsCommand`, `ShutdownCommand`); additional handlers come from installed entry points
 2. runtime discovery and execution flow
 3. implementation and deployment checklist for adding a new handler
 
 Shared provider+consumer custom action implementation/deployment guide:
 
-- `../docs/dev/adding_your_own_custom_action.md`
+- `https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md`
 
 ## Update Controllers
 
@@ -306,7 +309,7 @@ For example, a separately built wheel can declare:
 
 ```toml
 [project.entry-points."opamp_consumer.custom_handlers"]
-network_security = "network_security_consumer.handler:NetworkSecurityHandler"
+sample_command = "sample_consumer.handler:SampleCommandHandler"
 ```
 
 Authorization mode behavior:
@@ -322,6 +325,29 @@ TLS transport behavior:
 - WebSocket mode normalizes URL scheme before connecting:
   - `http://...` -> `ws://...`
   - `https://...` -> `wss://...`
+
+## Certificate Utilities
+
+`opamp_consumer.certificate_utils` provides certificate expiry lookup and CSR
+generation for consumer integrations:
+
+```python
+from opamp_consumer.certificate_utils import generate_csr, get_certificate_expiry_date
+
+expiry_utc = get_certificate_expiry_date("certs/consumer.crt")
+csr_path = generate_csr(
+    "certs/consumer.key",
+    "certs/consumer.csr",
+    "consumer.example.com",
+    dns_names=["consumer.example.com"],
+)
+```
+
+The expiry lookup accepts PEM or DER certificates and returns a timezone-aware
+UTC `datetime`. CSR generation reads an existing PEM private key and writes a
+PEM CSR. For encrypted keys, pass the key password as `password=b"..."`.
+The expiry date and generated CSR are logged at `DEBUG` only. The private key
+and password are never logged.
 
 ## Default Capabilities
 
@@ -453,6 +479,28 @@ When installed as a package, console scripts are available:
 
 Each consumer `--help` response prints JSON config/help content and includes
 `component_version` (git commit/date derived version metadata).
+
+## Plugin Registration CLI
+
+The unified `opamp-consumer` command can install or remove a packaged plugin
+without starting a consumer. Use a local source folder with Python packaging
+metadata, a local wheel, or an HTTP(S) wheel URL:
+
+```powershell
+opamp-consumer --register-plugin ./plugins/my-consumer-plugin
+opamp-consumer --unregister-plugin ./plugins/my-consumer-plugin
+opamp-consumer --register-plugin ./dist/my_consumer_plugin-1.0-py3-none-any.whl
+opamp-consumer --register-plugin https://example.org/my_consumer_plugin-1.0-py3-none-any.whl
+```
+
+The plugin package must declare its service type in
+`[project.entry-points."opamp_consumer.plugins"]`. Registration installs the
+package in the active Python environment; unregistration uses the original
+source to uninstall it. Restart the consumer after either action, and select
+the installed plugin through `consumer.service_type` in the runtime config.
+Use the same Python environment for the CLI and running consumer.
+If a package supplies both provider and consumer plugins, uninstalling it
+removes both from that environment.
 
 ## Built-In Plugin Registry
 

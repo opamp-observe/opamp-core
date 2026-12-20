@@ -526,7 +526,7 @@ async def test_ui_version_endpoint_returns_display_safe_summary() -> None:
     assert all(isinstance(plugin[PLUGIN_AVAILABLE_KEY], bool) for plugin in payload[PLUGINS_KEY])
     commands = payload[PLUGINS_KEY][0][PLUGIN_COMMANDS_KEY]
     assert {command[PLUGIN_NAME_KEY] for command in commands} >= {
-        "ChatOps Command", "Null Command", "Shutdown Agent"
+        "ChatOps Command", "Shutdown Agent"
     }
     assert all(command[VERSION_KEY] == payload[VERSION_KEY] for command in commands)
     assert "entry_point" not in str(payload)
@@ -2642,41 +2642,6 @@ async def test_queue_force_resync_command_sets_report_full_state_flag() -> None:
 
 
 @pytest.mark.asyncio
-async def test_queue_custom_nullcommand_and_emit_custom_message_payload() -> None:
-    """Verify custom nullcommand queueing emits `ServerToAgent.custom_message` using dynamic custom-command mapping."""
-    client_id = "000000000000000000000000000000aa"
-    STORE._clients.clear()
-
-    async with app.test_client() as client:
-        queue_resp = await client.post(
-            f"/api/clients/{client_id}/commands",
-            json=[
-                {"key": "classifier", "value": "custom"},
-                {"key": "operation", "value": "nullcommand"},
-                {"key": "capability", "value": "org.mp3monster.opamp_provider.nullcommand"},
-                {"key": "dummyValue", "value": "integration-check"},
-            ],
-        )
-        assert queue_resp.status_code == 201
-
-        agent_msg = opamp_pb2.AgentToServer(instance_uid=bytes.fromhex(client_id))
-        opamp_resp = await client.post(
-            "/v1/opamp",
-            data=agent_msg.SerializeToString(),
-            headers={"Content-Type": "application/x-protobuf"},
-        )
-        assert opamp_resp.status_code == 200
-        server_msg = opamp_pb2.ServerToAgent()
-        server_msg.ParseFromString(await opamp_resp.get_data())
-        assert server_msg.HasField("custom_message")
-        assert (
-            server_msg.custom_message.capability
-            == "org.mp3monster.opamp_provider.nullcommand"
-        )
-        assert b'"dummyValue": "integration-check"' in server_msg.custom_message.data
-
-
-@pytest.mark.asyncio
 async def test_installed_command_http_round_trip(monkeypatch) -> None:
     """The authenticated HTTP boundary queues and routes an installed command result."""
     capability = "org.example.scan"
@@ -2688,7 +2653,7 @@ async def test_installed_command_http_round_trip(monkeypatch) -> None:
         @property
         def command_id(self) -> str:
             """Return the API's stable selection key."""
-            return "network-security-verifier"
+            return "sample-installed-command"
 
         @property
         def capability(self) -> str:
@@ -2708,9 +2673,10 @@ async def test_installed_command_http_round_trip(monkeypatch) -> None:
                 capability=capability, type="request", data=request.encode()
             )
 
-        def handle_result(self, agent_id: str, message: opamp_pb2.CustomMessage) -> None:
-            """Observe the trusted identity and returned data."""
+        def handle_result(self, agent_id: str, message: opamp_pb2.CustomMessage) -> str:
+            """Observe the trusted identity and supply a UI-safe summary."""
             received.append((agent_id, message.data))
+            return "scan complete"
 
     command = InstalledCommand()
     monkeypatch.setattr(custom_commands, "installed_commands", lambda: {command.command_id: command})
@@ -2739,6 +2705,12 @@ async def test_installed_command_http_round_trip(monkeypatch) -> None:
         ))
         await client.post("/v1/opamp", data=result.SerializeToString())
     assert received == [(client_id, b"complete")]
+    record = STORE.get(client_id)
+    assert record is not None
+    assert any(
+        event.event_description == "scan complete" and event.event_direction == "received"
+        for event in record.events
+    )
 
 
 @pytest.mark.asyncio
@@ -3455,22 +3427,22 @@ def test_mcp_tool_invoke_custom_command_queues_valid_custom_command() -> None:
     client_id = "0000000000000000000000000000005a"
     result = mcp_tool_invoke_custom_command(
         client_id=client_id,
-        operation="nullcommand",
-        capability="org.mp3monster.opamp_provider.nullcommand",
+        operation="chatopcommand",
+        capability="org.mp3monster.opamp_provider.chatopcommand",
         parameters={"dummyValue": "queued-via-mcp"},
     )
 
     assert result["status"] == "queued"
     assert result["client_id"] == client_id
     assert result["classifier"] == "custom"
-    assert result["action"] == "nullcommand"
+    assert result["action"] == "chatopcommand"
 
     record = STORE.get(client_id)
     assert record is not None
     assert len(record.commands) == 1
     queued = record.commands[0]
     assert queued.classifier == "custom"
-    assert queued.action == "nullcommand"
+    assert queued.action == "chatopcommand"
     pairs = {entry["key"]: entry["value"] for entry in queued.key_value_pairs}
     assert pairs["dummyValue"] == "queued-via-mcp"
 
@@ -3500,8 +3472,8 @@ def test_mcp_tool_invoke_custom_command_rejects_invalid_payload_shape() -> None:
 
     reserved_result = mcp_tool_invoke_custom_command(
         client_id=client_id,
-        operation="nullcommand",
-        capability="org.mp3monster.opamp_provider.nullcommand",
+        operation="chatopcommand",
+        capability="org.mp3monster.opamp_provider.chatopcommand",
         parameters={"classifier": "command"},
     )
     assert reserved_result["status"] == "error"
@@ -3511,8 +3483,8 @@ def test_mcp_tool_invoke_custom_command_rejects_invalid_payload_shape() -> None:
 
     nonprimitive_result = mcp_tool_invoke_custom_command(
         client_id=client_id,
-        operation="nullcommand",
-        capability="org.mp3monster.opamp_provider.nullcommand",
+        operation="chatopcommand",
+        capability="org.mp3monster.opamp_provider.chatopcommand",
         parameters={"dummyValue": {"nested": "object-not-allowed"}},
     )
     assert nonprimitive_result["status"] == "error"
@@ -3538,7 +3510,6 @@ async def test_list_custom_commands_returns_display_names_and_schema() -> None:
     assert commands
     command_map = {entry["operation"]: entry for entry in commands}
     assert "chatopcommand" in command_map
-    assert "nullcommand" in command_map
     assert "shutdownagent" in command_map
     first = command_map["chatopcommand"]
     assert first["fqdn"] == "org.mp3monster.opamp_provider.chatopcommand"
@@ -3564,22 +3535,6 @@ async def test_list_custom_commands_returns_display_names_and_schema() -> None:
     assert shutdown["displayname"] == "Shutdown Agent"
     assert shutdown["description"] == "Instruction for telling an agent to shutdown"
     assert shutdown["schema"] == []
-    nullcommand = command_map["nullcommand"]
-    assert nullcommand["fqdn"] == "org.mp3monster.opamp_provider.nullcommand"
-    assert nullcommand["displayname"] == "Null Command"
-    assert (
-        nullcommand["description"]
-        == "Null command provides a means to check the custom command configuration without impact"
-    )
-    assert nullcommand["reported_by_client"] is False
-    assert nullcommand["schema"] == [
-        {
-            "parametername": "dummyValue",
-            "type": "string",
-            "description": "Dummy value used for nullcommand log output on the consumer.",
-            "isrequired": False,
-        },
-    ]
 
 
 @pytest.mark.asyncio

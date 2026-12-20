@@ -16,7 +16,6 @@ This note describes how command intents are accepted by the Provider API, queued
   - `provider/src/opamp_provider/command_restart_agent.py`
   - `provider/src/opamp_provider/command_implementations/command_chatops.py`
   - `provider/src/opamp_provider/command_shutdown_agent.py`
-  - `provider/src/opamp_provider/command_nullcommand.py`
 - UI trigger/selection (restart + custom command panel): `provider/src/opamp_provider/html/web_ui.html`
 
 ## API Contract
@@ -114,7 +113,7 @@ Current mapping:
 - `("command", "restart")` -> `_build_restart_command(...)`
 - `("custom", "chatopcommand")` -> `_build_custom_command_payload(...)`
 - `("custom", "shutdownagent")` -> `_build_custom_command_payload(...)`
-- `("custom", "nullcommand")` -> `_build_custom_command_payload(...)`
+- Installed custom commands use the same wildcard payload builder after entry point validation.
 - `("custom_command", "*")` -> `_build_custom_command_payload(...)`
 
 If no mapping exists for the submitted classifier/action, the API rejects it with `400`.
@@ -153,21 +152,7 @@ For `classifier=custom` and `action=shutdownagent`, the server builds a `Command
   - `Shutdown Agent`
 - `data` is set to UTF-8 bytes of the full key/value dictionary JSON.
 
-For `classifier=custom` and `action=nullcommand`, the server builds a `CommandNullCommand`
-object via the command factory and uses `to_custom_message()`.
-
-`CommandNullCommand` payload behavior:
-
-- `capability` is fixed to reverse-FQDN:
-  - `org.mp3monster.opamp_provider.nullcommand`
-- `type` is fixed to:
-  - `Null Command`
-- `data` is set to UTF-8 bytes of the full key/value dictionary JSON.
-
-Purpose note:
-
-- `nullcommand` exists primarily to test custom command handling end-to-end
-  (discovery, metadata, UI selection/configuration, queueing, and payload emission).
+Separately installed custom commands own their request and result payloads. Core's generic registry routes their `CustomMessage` values; an extension result callback can supply a validated sentence to the existing UI event timeline.
 
 For generic `custom_command` payloads, additional optional key/value pairs can be supplied:
 

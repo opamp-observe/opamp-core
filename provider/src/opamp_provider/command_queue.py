@@ -139,6 +139,27 @@ def queue_command_from_payload(
         logger=logger,
     )
 
+    # The generic UI sends pairs. An installed command still owns validation
+    # and wire encoding, exactly as it does for identifier-based API requests.
+    if classifier in {CLASSIFIER_CUSTOM, CLASSIFIER_CUSTOM_COMMAND}:
+        installed = custom_commands.installed_commands().get(routing_action)
+        if installed is not None:
+            supplied_capability = values.get("capability", "").strip()
+            if supplied_capability and supplied_capability != installed.capability:
+                raise QueueCommandRequestError(
+                    {"error": "custom command capability does not match operation"},
+                    HTTPStatus.BAD_REQUEST,
+                )
+            parameters = {
+                pair["key"]: pair["value"] for pair in normalized_pairs
+                if pair["key"].lower() not in {"classifier", "operation", "action", "capability"}
+            }
+            return _queue_registered_command(
+                client_id=client_id,
+                payload={COMMAND_ID_KEY: routing_action, "parameters": parameters},
+                store=store, max_events=max_events,
+            )
+
     # Build a command object when a concrete class exists for the operation.
     key_value_dict = {pair["key"]: pair["value"] for pair in normalized_pairs}
     event_description = f"{classifier} {routing_action} command queued"

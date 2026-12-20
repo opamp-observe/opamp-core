@@ -15,7 +15,7 @@ limitations under the License.
 # Quickstart
 
 ## Prerequisites
-- Python 3.10+
+- Python 3.12+
 
 ## Start with convenience scripts
 ### Linux/macOS

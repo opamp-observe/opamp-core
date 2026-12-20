@@ -19,7 +19,7 @@ This guide covers:
 
 This guide does not attempt to document consumer-side custom handler internals in detail. For that, see:
 
-- [Adding Your Own Custom Action](../adding_your_own_custom_action.md)
+- [Custom Command Extension Template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md)
 - [Consumer Custom Handlers](<../client(consumer)/consumer_custom_handlers.md>)
 - [Command Process Implementation Note](../command_process_implementation_note.md)
 
@@ -60,7 +60,7 @@ Primary files:
 Related docs:
 
 - [Command Process Implementation Note](../command_process_implementation_note.md)
-- [Adding Your Own Custom Action](../adding_your_own_custom_action.md)
+- [Custom Command Extension Template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md)
 - [Provider Server Diagram (Mermaid Source)](provider_server_diagram.md)
 
 ## Architecture Overview
@@ -319,11 +319,11 @@ Use or extend:
 
 For custom commands:
 
-- add a command implementation under `provider/src/opamp_provider/command_implementations/`
-- rely on startup discovery in `commands.py`
+- install a command distribution exposing `opamp_provider.custom_commands`
+- rely on startup entry point discovery in `custom_commands.py`
 - rely on wildcard custom routing rather than per-command builder registration
 
-This is documented in more detail in [Adding Your Own Custom Action](../adding_your_own_custom_action.md).
+This is documented in the [Custom Command Extension Template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md).
 
 ### Step 3: For next actions, be explicit about history
 
@@ -385,7 +385,7 @@ Implement a new provider-side client action in this repo.
 
 Before editing, read:
 - docs/dev/server(provider)/provider_command_and_event_flow_guide.md
-- docs/dev/adding_your_own_custom_action.md
+- https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md
 - docs/dev/command_process_implementation_note.md
 
 Requirements:
@@ -410,7 +410,7 @@ For a new contributor:
 
 1. Read this guide first.
 2. Read [Command Process Implementation Note](../command_process_implementation_note.md) for the lower-level command queue details.
-3. Read [Adding Your Own Custom Action](../adding_your_own_custom_action.md) when the change involves a new custom command implementation.
+3. Read the [Custom Command Extension Template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md) when the change involves a new custom command implementation.
 4. Read [Consumer Custom Handlers](<../client(consumer)/consumer_custom_handlers.md>) if a new consumer capability handler is needed.
 
 ## Summary

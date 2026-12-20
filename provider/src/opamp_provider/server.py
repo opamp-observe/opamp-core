@@ -34,9 +34,12 @@ from opamp_provider.state_persistence import (
     restore_state_snapshot,
 )
 from shared.observability import attach_observability
+from shared.plugin_management import add_plugin_cli_arguments, run_plugin_cli_action
 
 ENV_PROVIDER_LOGGING_CONFIG_PATH = "OPAMP_PROVIDER_LOGGING_CONFIG"
 DEFAULT_PROVIDER_LOGGING_CONFIG_FILENAME = "provider_logging.json"
+PROVIDER_PLUGIN_ENTRY_POINT_GROUP = "opamp_provider.plugins"
+PROVIDER_COMMAND_ENTRY_POINT_GROUP = "opamp_provider.custom_commands"
 
 
 def _normalize_log_level_name(log_level: str | int | None) -> str:
@@ -166,6 +169,7 @@ def _build_argument_parser(version_text: str) -> argparse.ArgumentParser:
         action="version",
         version=f"%(prog)s {version_text}",
     )
+    add_plugin_cli_arguments(parser)
     return parser
 
 
@@ -293,6 +297,12 @@ def main() -> None:
     version_text = component_version_text()
     parser = _build_argument_parser(version_text)
     args = parser.parse_args()
+    if run_plugin_cli_action(
+        args,
+        entry_point_group=PROVIDER_PLUGIN_ENTRY_POINT_GROUP,
+        additional_entry_point_groups=(PROVIDER_COMMAND_ENTRY_POINT_GROUP,),
+    ):
+        return
     _emit_bootstrap_line(
         f"parsed_args host={args.host} port={args.port} config_path={args.config_path or ''}"
     )

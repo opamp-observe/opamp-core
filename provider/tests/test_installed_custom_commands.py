@@ -19,7 +19,7 @@ import logging
 import pytest
 
 from opamp_provider import custom_commands
-from opamp_provider.command_implementations.command_nullcommand import CommandNullCommand
+from opamp_provider.command_implementations.command_chatops import ChatOpCommand
 from opamp_provider.command_queue import QueueCommandRequestError, queue_command_from_payload
 from opamp_provider.custom_commands import (
     CustomCommandABC,
@@ -31,13 +31,13 @@ from opamp_provider.proto import opamp_pb2
 from opamp_provider.state import ClientStore
 
 CAPABILITY = "org.example.scan"
-COMMAND_ID = "network-security-verifier"
+COMMAND_ID = "sample-installed-command"
 
 
 def test_legacy_adapter_preserves_user_parameter_schema() -> None:
     """Show a legacy command's editable parameters in installed-command metadata."""
-    adapter = LegacyCustomCommandAdapter(CommandNullCommand)
-    expected_schema = CommandNullCommand().get_user_parameter_schema()
+    adapter = LegacyCustomCommandAdapter(ChatOpCommand)
+    expected_schema = ChatOpCommand().get_user_parameter_schema()
 
     assert adapter.parameter_schema == expected_schema
     assert adapter.parameter_schema is not expected_schema
@@ -46,9 +46,9 @@ def test_legacy_adapter_preserves_user_parameter_schema() -> None:
 
 def test_legacy_adapter_without_schema_returns_empty_list(monkeypatch) -> None:
     """Keep old command types that lack optional schema metadata usable."""
-    monkeypatch.setattr(CommandNullCommand, "get_user_parameter_schema", None)
+    monkeypatch.setattr(ChatOpCommand, "get_user_parameter_schema", None)
 
-    assert LegacyCustomCommandAdapter(CommandNullCommand).parameter_schema == []
+    assert LegacyCustomCommandAdapter(ChatOpCommand).parameter_schema == []
 
 
 class ScanCommand(CustomCommandABC):
@@ -110,6 +110,43 @@ def test_registered_command_requires_agent_capability_and_routes_result(monkeypa
         capability=CAPABILITY, type="result", data=b"complete"
     ))
     assert command.received == [(b"agent-id".hex(), b"complete")]
+
+
+def test_legacy_pairs_ui_routes_installed_command_through_registry(monkeypatch) -> None:
+    """The existing Commands table can submit an installed command safely."""
+    command = ScanCommand()
+    monkeypatch.setattr(custom_commands, "installed_commands", lambda: {COMMAND_ID: command})
+    store = ClientStore()
+    agent = opamp_pb2.AgentToServer(instance_uid=b"agent-id")
+    agent.custom_capabilities.capabilities.append(CAPABILITY)
+    store.upsert_from_agent_msg(agent)
+    client_id = b"agent-id".hex()
+    record = queue_command_from_payload(
+        client_id=client_id,
+        payload={"pairs": [
+            {"key": "classifier", "value": "custom"},
+            {"key": "operation", "value": COMMAND_ID},
+            {"key": "capability", "value": CAPABILITY},
+            {"key": "target", "value": "127.0.0.1"},
+        ]},
+        store=store, max_events=10,
+        command_builders={("custom", "*"): lambda response, _record: response},
+        logger=logging.getLogger(__name__),
+    )
+    values = {pair["key"]: pair["value"] for pair in record.key_value_pairs}
+    assert queued_message(values).data == b"127.0.0.1"
+    with pytest.raises(QueueCommandRequestError, match="capability does not match"):
+        queue_command_from_payload(
+            client_id=client_id,
+            payload={"pairs": [
+                {"key": "classifier", "value": "custom"},
+                {"key": "operation", "value": COMMAND_ID},
+                {"key": "capability", "value": "org.example.wrong"},
+            ]},
+            store=store, max_events=10,
+            command_builders={("custom", "*"): lambda response, _record: response},
+            logger=logging.getLogger(__name__),
+        )
 
 
 def test_identifier_request_rejects_unadvertised_and_raw_payload(monkeypatch) -> None:

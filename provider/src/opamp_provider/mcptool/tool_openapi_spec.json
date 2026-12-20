@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OpAMP Provider Tool API",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "OpenAPI specification for /tool endpoints. Bearer authentication is optional at deployment time; when enabled, protected /tool paths may return 401/403. OtelAgent and OtelAgentsResponse schemas are injected at runtime from opamp_provider.tool_api_contract."
   },
   "components": {
@@ -10,8 +10,7 @@
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT",
-        "description": "Optional bearer auth. Enabled by provider auth configuration."
+        "description": "Optional bearer auth. Deployments may use an opaque config token or an IdP JWT."
       }
     },
     "schemas": {
@@ -186,6 +185,87 @@
         "required": [
           "error"
         ]
+      },
+      "CommandMetadata": {
+        "type": "object",
+        "description": "Provider command available for queueing, including standard and custom commands.",
+        "properties": {
+          "fqdn": {
+            "type": "string",
+            "description": "Capability FQDN; may be empty for standard commands."
+          },
+          "displayname": {
+            "type": "string",
+            "description": "Human-readable command name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Command purpose."
+          },
+          "classifier": {
+            "type": "string",
+            "description": "Routing classifier.",
+            "enum": [
+              "command",
+              "custom"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "description": "Operation name used in command requests."
+          },
+          "schema": {
+            "type": "array",
+            "description": "Editable parameter definitions; may be empty.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "parametername": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "isrequired": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "fqdn",
+          "displayname",
+          "description",
+          "classifier",
+          "operation",
+          "schema"
+        ]
+      },
+      "CommandList": {
+        "type": "object",
+        "description": "All available standard and custom provider commands.",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Available command metadata.",
+            "items": {
+              "$ref": "#/components/schemas/CommandMetadata"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of commands."
+          }
+        },
+        "required": [
+          "commands",
+          "total"
+        ]
       }
     }
   },
@@ -249,7 +329,11 @@
               }
             }
           }
-        }
+        },
+        "operationId": "listOtelAgents",
+        "tags": [
+          "Tools"
+        ]
       }
     },
     "/tool/commands": {
@@ -268,22 +352,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "commands": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    "total": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "commands",
-                    "total"
-                  ]
+                  "$ref": "#/components/schemas/CommandList"
                 }
               }
             }
@@ -326,7 +395,11 @@
               }
             }
           }
-        }
+        },
+        "operationId": "listAllCommands",
+        "tags": [
+          "Tools"
+        ]
       }
     },
     "/tool": {
@@ -388,7 +461,11 @@
               }
             }
           }
-        }
+        },
+        "operationId": "getToolOpenapi",
+        "tags": [
+          "Tools"
+        ]
       }
     }
   }

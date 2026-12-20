@@ -179,7 +179,6 @@ classDiagram
     class RestartAgent
     class ChatOpCommand
     class CommandShutdownAgent
-    class CommandNullCommand
 
     class ProviderTransport {
       <<module>>
@@ -240,7 +239,6 @@ classDiagram
     RestartAgent ..|> CommandObjectInterface
     ChatOpCommand ..|> CommandObjectInterface
     CommandShutdownAgent ..|> CommandObjectInterface
-    CommandNullCommand ..|> CommandObjectInterface
 
     MCPBridge --> ProviderAuth
     MCPBridge --> MCPRoutes

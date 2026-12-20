@@ -20,9 +20,6 @@ import logging
 import pkgutil
 
 from opamp_provider.command_implementations.command_chatops import ChatOpCommand
-from opamp_provider.command_implementations.command_nullcommand import (
-    CommandNullCommand,
-)
 from opamp_provider.command_implementations.command_restart_agent import RestartAgent
 from opamp_provider.command_interface import CommandObjectInterface
 from opamp_provider.custom_commands import installed_commands
@@ -469,7 +466,6 @@ __all__ = [
     "CommandObjectInterface",
     "RestartAgent",
     "ChatOpCommand",
-    "CommandNullCommand",
     "get_registered_command_keys",
     "get_available_command_keys",
     "get_registered_command_fqdns",

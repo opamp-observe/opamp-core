@@ -20,7 +20,7 @@ What this script does:
 3. Writes output markdown files into a target directory.
 
 Dependencies:
-1. Python 3.10+.
+1. Python 3.12+.
 2. Python standard library plus local `config_service` helpers.
 """
 

@@ -37,6 +37,7 @@ from opamp_consumer.proto import opamp_pb2
 from opamp_consumer.startup_banner import log_consumer_startup_banner
 from shared.observability import configure_process_observability
 from shared.opamp_config import UTF8_ENCODING
+from shared.plugin_management import add_plugin_cli_arguments
 
 KEY_AGENT_DESCRIPTION = "agent_description"  # Comment key carrying free-form agent description.
 KEY_CONFIG_VERSION_COMMENT = (
@@ -48,9 +49,9 @@ KEY_SERVICE_INSTANCE_ID_COMMENT = (
 KEY_HTTP_PORT = "http_port"  # Fluent Bit/agent config key for local status HTTP port.
 KEY_HTTP_LISTEN = "http_listen"  # Fluent Bit/agent config key for bind/listen address.
 KEY_HTTP_SERVER = "http_server"  # Fluent Bit/agent config key that enables HTTP server support.
-TOKEN_IP = "__IP__"  # Template token replaced with resolved local IP.
-TOKEN_HOSTNAME = "__hostname__"  # Template token replaced with local hostname.
-TOKEN_MAC_ADDR = "__mac-ad__"  # Template token replaced with local MAC address.
+TOKEN_IP = "__IP__"  # noqa: S105 - Template token replaced with resolved local IP.
+TOKEN_HOSTNAME = "__hostname__"  # noqa: S105 - Template token replaced with local hostname.
+TOKEN_MAC_ADDR = "__mac-ad__"  # noqa: S105 - Template token replaced with local MAC address.
 MATCH_GROUP_KEY = "key"  # Regex named group containing parsed config/comment key.
 MATCH_GROUP_VALUE = "value"  # Regex named group containing parsed config/comment value.
 AGENT_CONFIG_KEYS_PATTERN = (
@@ -161,6 +162,7 @@ def build_common_cli_parser(
         type=str,
         help='JSON string for full update controller (for example {"fullResendAfter":1})',
     )
+    add_plugin_cli_arguments(parser)
     return parser
 
 

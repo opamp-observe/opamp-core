@@ -195,7 +195,6 @@ COMMAND_RESTART = "restart"  # Standard OpAMP restart command action name.
 COMMAND_FORCE_RESYNC = "forceresync"  # Custom action name used to trigger full state resync.
 COMMAND_CHATOP = "chatopcommand"  # Custom action name for ChatOps command dispatch.
 COMMAND_SHUTDOWN_AGENT = "shutdownagent"  # Custom action name for remote shutdown requests.
-COMMAND_NULLCOMMAND = "nullcommand"  # Custom no-op action used for testing command plumbing.
 CLASSIFIER_COMMAND = "command"  # Classifier used for standard OpAMP commands.
 CLASSIFIER_CUSTOM_COMMAND = "custom_command"  # Classifier used for provider custom command routing.
 CLASSIFIER_CUSTOM = "custom"  # Alternate classifier value emitted by some custom command builders.
@@ -836,7 +835,13 @@ def _build_http_success_response(
         remote_addr=remote_addr,
     )
     if agent_msg.HasField("custom_message"):
-        dispatch_result(client.client_id, agent_msg.custom_message)
+        summary = dispatch_result(client.client_id, agent_msg.custom_message)
+        if summary:
+            STORE.add_event(
+                client.client_id, description=summary,
+                max_events=provider_config.CONFIG.client_event_history_size,
+                direction="received",
+            )
     if not _is_heartbeat_only_message(agent_msg):
         _note_non_heartbeat_state_change_and_maybe_autosave()
     pending_command = STORE.next_pending_command(client.client_id)
@@ -1005,7 +1010,13 @@ def _process_websocket_agent_message(
         remote_addr=remote_addr,
     )
     if agent_msg.HasField("custom_message"):
-        dispatch_result(client.client_id, agent_msg.custom_message)
+        summary = dispatch_result(client.client_id, agent_msg.custom_message)
+        if summary:
+            STORE.add_event(
+                client.client_id, description=summary,
+                max_events=provider_config.CONFIG.client_event_history_size,
+                direction="received",
+            )
     if not _is_heartbeat_only_message(agent_msg):
         _note_non_heartbeat_state_change_and_maybe_autosave()
     _WEBSOCKET_CLIENTS[websocket] = client.client_id

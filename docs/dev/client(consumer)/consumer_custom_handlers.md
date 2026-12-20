@@ -47,15 +47,6 @@ When disabled, handler discovery is skipped and custom capability handling is no
   - terminates agent process
   - exits process
 
-## `NullCommand`
-
-- File: `consumer/src/opamp_consumer/custom_handlers/nullcommand.py`
-- Capability: `org.mp3monster.opamp_provider.nullcommand`
-- Behavior:
-  - parses optional `dummyValue` field
-  - logs message details
-  - no further action (no-op validation path)
-
 ## How discovery works
 
 `build_factory_lookup(...)` scans the handler folder for `.py` files, imports classes that inherit `CustomMessageHandlerInterface`, and creates an FQDN -> class map.
@@ -66,7 +57,7 @@ Default folder per client implementation:
 - Fluentd client: `consumer/src/opamp_consumer/custom_handlers`
 - Simulator client: `consumer/src/opamp_consumer/custom_handlers`
 
-Folder selection is provided by `get_custom_handler_folder()` in each concrete client.
+Folder selection is provided by `get_custom_handler_folder()` in each concrete client. The registry also loads classes from installed `opamp_consumer.custom_handlers` entry points.
 
 ## Handler lifecycle
 
@@ -79,22 +70,20 @@ Folder selection is provided by `get_custom_handler_folder()` in each concrete c
    - extracts optional `action`
    - calls `handle_message(...)`
    - calls `execute_action(...)`
-6. if `execute_action(...)` returns `CustomMessage`, consumer checks response support and queues it when all parties agree
+6. if `execute_action(...)` returns a result dictionary or `CustomMessage`, consumer checks response support, wraps the result, and queues it when all parties agree
 
 ## Implementing a new custom handler
 
 ## 1. Create a handler file
 
-Add a module under:
-
-- `consumer/src/opamp_consumer/custom_handlers/<your_handler>.py`
+For an independent extension, add a module in its consumer distribution and expose it in the `opamp_consumer.custom_handlers` entry point group. The [null extension template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md) shows the package layout. Core-owned handlers remain in `consumer/src/opamp_consumer/custom_handlers/`.
 
 Subclass `CustomMessageHandlerInterface` and implement:
 
 - `get_fqdn(self) -> str`
 - `set_client_data(self, data)`
 - `handle_message(self, message: str, message_type: str) -> None`
-- `execute_action(self, action: str, opamp_client) -> opamp_pb2.CustomMessage | None`
+- `execute_action(self, action: str, opamp_client) -> dict | opamp_pb2.CustomMessage | None`
 
 ## 2. Keep capability name exact
 
@@ -113,7 +102,7 @@ If the capability string differs, routing fails and no handler will be used.
 
 If handler needs to report result/failure upstream:
 
-- build and return `opamp_pb2.CustomMessage` from `execute_action(...)`
+- return a result dictionary or `opamp_pb2.CustomMessage` from `execute_action(...)`
 - declare `supports_response = True` on the handler class
 - return `None` for no response
 
@@ -180,11 +169,10 @@ Related examples:
 
 - `consumer/tests/test_custom_handlers_chatops.py`
 - `consumer/tests/test_custom_handlers_shutdown.py`
-- `consumer/tests/test_custom_handlers_nullcommand.py`
 - `consumer/tests/test_custom_handlers_registry.py`
 
 ## Notes on provider-side setup
 
 Consumer handlers are one side of the custom command path. Provider command object/capability setup is documented in:
 
-- `docs/dev/adding_your_own_custom_action.md`
+- [External custom command template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md)

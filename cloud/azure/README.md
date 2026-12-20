@@ -112,7 +112,7 @@ Install these on your workstation:
 
 - Azure CLI
 - Docker, only needed if you also run the local wheel regression containers
-- Python 3.10 or newer
+- Python 3.12 or newer
 - `uv` for cross-platform wheel builds
 - Bash, or PowerShell on Windows
 - an Azure subscription

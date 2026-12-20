@@ -21,7 +21,6 @@ from opamp_consumer.custom_handlers.handler_interface import (
 # directory by `registry.build_factory_lookup(...)`. We intentionally do not
 # re-export concrete handler classes here so imports do not imply static wiring.
 # from opamp_consumer.custom_handlers.chatops_command import ChatOpsCommand
-# from opamp_consumer.custom_handlers.nullcommand import NullCommand
 # from opamp_consumer.custom_handlers.shutdowncommand import ShutdownCommand
 from opamp_consumer.custom_handlers.registry import (
     build_factory_lookup,

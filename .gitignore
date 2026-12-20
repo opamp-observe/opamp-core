@@ -52,6 +52,7 @@ test.txt
 server-state/
 /provider/test-results/
 *.log
+**/opamp-messages.jsonl*
 dev-tools/runtime/
 stopclaude.bat
 svr-credentials-mgr/*.jsonl

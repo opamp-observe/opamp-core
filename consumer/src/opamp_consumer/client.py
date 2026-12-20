@@ -39,6 +39,9 @@ from opamp_consumer.client_bootstrap import (
     maybe_print_cli_config,
 )
 from opamp_consumer.plugin_loader import load_consumer_plugin
+from shared.plugin_management import run_plugin_cli_action
+
+CONSUMER_PLUGIN_ENTRY_POINT_GROUP = "opamp_consumer.plugins"
 
 
 def _parse_args_for_routing() -> argparse.Namespace:
@@ -51,6 +54,8 @@ def _parse_args_for_routing() -> argparse.Namespace:
 def main() -> None:
     """Route to the concrete consumer entrypoint selected by `consumer.service_type`."""
     args = _parse_args_for_routing()
+    if run_plugin_cli_action(args, entry_point_group=CONSUMER_PLUGIN_ENTRY_POINT_GROUP):
+        return
     if maybe_print_cli_config(args=args):
         return
     config = load_config_from_cli_args(args)

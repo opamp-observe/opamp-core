@@ -15,7 +15,7 @@ FROM cr.fluentbit.io/fluent/fluent-bit:5.0.3 AS fluent-bit-runtime
 FROM timberio/vector:0.58.0-debian AS vector-runtime
 FROM docker.elastic.co/elastic-agent/elastic-agent:9.3.3 AS elastic-agent-runtime
 
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 LABEL opamp-observe.managed="true"
 

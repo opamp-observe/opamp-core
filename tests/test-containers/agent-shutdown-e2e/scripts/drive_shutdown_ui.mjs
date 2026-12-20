@@ -14,6 +14,8 @@ const CAPABILITY_FQDN = "org.mp3monster.opamp_provider.command_shutdown_agent";
 const DEFAULT_BASE_URL = "http://provider:8080";
 const DEFAULT_EVIDENCE_PATH = "/evidence/ui-shutdown.json";
 const DEFAULT_TIMEOUT_MS = 120_000;
+const CONFIRMATION_MODAL_SELECTOR = "#confirmationModal";
+const ACCEPT_CONFIRMATION_SELECTOR = "#acceptConfirmationBtn";
 
 /** Build the browser-driver configuration from environment variables. */
 function loadConfiguration() {
@@ -53,16 +55,15 @@ async function sendShutdownFromUi(configuration) {
     await page.locator('button[data-tab="commands"]').click();
     await page.locator("#customCommandSelect").selectOption(CAPABILITY_FQDN);
 
-    page.once("dialog", async dialog => {
-      await dialog.accept();
-    });
-
     const commandResponsePromise = page.waitForResponse(response => {
       return response.request().method() === "POST"
         && response.url().includes("/api/clients/")
         && response.url().endsWith("/commands");
     });
     await page.locator("#sendCustomCommandBtn").click();
+    // The provider asks for confirmation in its page modal before sending the POST.
+    await page.locator(CONFIRMATION_MODAL_SELECTOR).waitFor({ state: "visible" });
+    await page.locator(ACCEPT_CONFIRMATION_SELECTOR).click();
     const commandResponse = await commandResponsePromise;
     evidence.command_response_status = commandResponse.status();
     evidence.command_request_payload = commandResponse.request().postDataJSON();

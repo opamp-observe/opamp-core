@@ -16,10 +16,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opamp-consumer-sim"
-version = "0.8.0"
+version = "0.9.0"
 description = "Standalone multi-instance launcher for OpAMP consumer simulator processes"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "Phil Wilkins" }]
 keywords = ["opamp", "consumer", "simulator", "launcher", "testing"]
@@ -89,7 +89,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]

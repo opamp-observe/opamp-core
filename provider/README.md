@@ -16,6 +16,10 @@ limitations under the License.
 
 Quart-based OpAMP server skeleton and web UI.
 
+Third-party clients can use the versioned [provider OpenAPI specification](../docs/provider_openapi.json)
+for the management, tool, and metrics HTTP APIs. The OpAMP protocol transport is
+documented separately.
+
 ## Table of Contents
 
 - [Developer quickstart (source checkout)](#developer-quickstart-source-checkout)
@@ -301,6 +305,33 @@ You can override selected config values at runtime:
 - `--log-level` overrides `provider.log_level`.
 - `--restore` restores from latest snapshot for the configured `state_file_prefix`.
 - `--restore <snapshot_file>` restores from an explicit snapshot file path.
+- `--register-plugin <source>` installs a packaged provider plugin from a local folder, wheel, or HTTP(S) wheel URL, then exits.
+- `--unregister-plugin <source>` uninstalls a plugin registered from the same source, then exits.
+
+Plugin source folders need Python packaging metadata. A provider plugin package must
+declare a callable in `[project.entry-points."opamp_provider.plugins"]` in its
+`pyproject.toml`. The callable receives the Quart app and registers its routes or
+features. Installed plugin callbacks are loaded at provider startup alongside
+`component-entry-points.quart`. Restart the provider after either plugin action.
+Packages declaring only `opamp_provider.custom_commands` entry points are also
+accepted; those commands are discovered by the provider's command registry.
+
+```toml
+[project.entry-points."opamp_provider.plugins"]
+my_feature = "my_provider_plugin.integration:register_feature"
+```
+
+```powershell
+opamp-provider --register-plugin ./plugins/my-provider-plugin
+opamp-provider --unregister-plugin ./plugins/my-provider-plugin
+opamp-provider --register-plugin ./dist/my_provider_plugin-1.0-py3-none-any.whl
+opamp-provider --register-plugin https://example.org/my_provider_plugin-1.0-py3-none-any.whl
+```
+
+Run these commands using the same Python environment as the provider. The source
+used to unregister can be the original relative folder path, wheel path, or URL.
+Uninstalling a package that supplies both provider and consumer plugins removes
+both from that environment.
 
 ## Running As A Service/Daemon
 
@@ -312,7 +343,7 @@ For Linux `systemd` and Windows service examples for provider and consumer deplo
 
 For the shared provider+consumer guide on implementing and deploying custom actions:
 
-- `../docs/dev/adding_your_own_custom_action.md`
+- `https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md`
 
 Separately installed custom commands register a factory or zero-argument class in the
 `opamp_provider.custom_commands` entry-point group. The object implements
@@ -326,7 +357,7 @@ specific version in Global Settings. Otherwise the Version tab uses its Python
 distribution version when unambiguous, then the core provider package version.
 
 `POST /api/clients/<client_id>/commands` accepts
-`{"command_id":"network-security-verifier","parameters":{...}}` for an installed
+`{"command_id":"sample-installed-command","parameters":{...}}` for an installed
 command after that client advertises its capability. The provider stores the
 implementation-built request and sends it in `ServerToAgent.custom_message` at the
 next check-in. HTTP and WebSocket `AgentToServer.custom_message` results reach the
@@ -346,7 +377,7 @@ For example, a separately built wheel can declare:
 
 ```toml
 [project.entry-points."opamp_provider.custom_commands"]
-network_security = "network_security_provider.command:create_command"
+sample_command = "sample_provider.command:create_command"
 ```
 
 ## Web UI
