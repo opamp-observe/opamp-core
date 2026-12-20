@@ -16,6 +16,10 @@ limitations under the License.
 
 Quart-based OpAMP server skeleton and web UI.
 
+Third-party clients can use the versioned [provider OpenAPI specification](../docs/provider_openapi.json)
+for the management, tool, and metrics HTTP APIs. The OpAMP protocol transport is
+documented separately.
+
 ## Table of Contents
 
 - [Developer quickstart (source checkout)](#developer-quickstart-source-checkout)

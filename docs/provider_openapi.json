@@ -1,0 +1,4401 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "OpAMP Provider Management API",
+    "version": "1.0.1",
+    "description": "HTTP API for provider state, agent management, commands, remote configuration, settings, metrics, and tool discovery. This document excludes the OpAMP wire-protocol transport at /v1/opamp, MCP transport routes, browser assets, and APIs owned by optional embedded services. Requests use the server's configured origin. Non-OpAMP bearer authorization is deployment controlled by provider.ui-use-authorization; when enabled, send Authorization: Bearer <token>. API contract version follows SemVer independently of the provider package version.",
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Optional bearer auth. Deployments may use an opaque config token or an IdP JWT."
+      }
+    },
+    "schemas": {
+      "KeyValueStringPair": {
+        "type": "object",
+        "description": "Normalized command parameter stored as a string key/value pair.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Parameter name."
+          },
+          "value": {
+            "type": "string",
+            "description": "Parameter value as a string."
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ]
+      },
+      "EventHistory": {
+        "type": "object",
+        "description": "One event entry in the per-agent timeline.",
+        "properties": {
+          "event_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp when the event object was created."
+          },
+          "event_description": {
+            "type": "string",
+            "description": "Human-readable event summary."
+          }
+        },
+        "required": [
+          "event_time",
+          "event_description"
+        ]
+      },
+      "CommandRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventHistory"
+          },
+          {
+            "type": "object",
+            "description": "Queued command entry, including dispatch lifecycle timestamps.",
+            "properties": {
+              "classifier": {
+                "type": "string",
+                "description": "Command classifier used to route payload construction."
+              },
+              "action": {
+                "type": "string",
+                "description": "Command action value sent to the target agent."
+              },
+              "key_value_pairs": {
+                "type": "array",
+                "description": "Normalized command parameters.",
+                "items": {
+                  "$ref": "#/components/schemas/KeyValueStringPair"
+                }
+              },
+              "received_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "UTC timestamp when the command was queued by the provider."
+              },
+              "sent_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true,
+                "description": "UTC timestamp when the command was transmitted to the agent; null means pending."
+              }
+            },
+            "required": [
+              "classifier",
+              "action",
+              "key_value_pairs",
+              "received_at",
+              "sent_at"
+            ]
+          }
+        ]
+      },
+      "ComponentHealthStatus": {
+        "type": "object",
+        "description": "Health status for one component in the agent health map.",
+        "properties": {
+          "healthy": {
+            "type": "string",
+            "description": "String form of the proto boolean health flag (typically \"True\" or \"False\")."
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Component status text, if provided by the agent."
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last reported component error message, if any."
+          },
+          "start_time_unix_nano": {
+            "type": "string",
+            "description": "Component start time as Unix epoch nanoseconds encoded as a string."
+          },
+          "status_time_unix_nano": {
+            "type": "string",
+            "description": "Timestamp of the current status as Unix epoch nanoseconds encoded as a string."
+          }
+        },
+        "required": [
+          "healthy",
+          "status",
+          "last_error",
+          "start_time_unix_nano",
+          "status_time_unix_nano"
+        ]
+      },
+      "HealthPayload": {
+        "type": "object",
+        "description": "Latest top-level health payload from the agent.",
+        "properties": {
+          "healthy": {
+            "type": "string",
+            "description": "String form of the proto boolean health flag (typically \"True\" or \"False\")."
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Overall health status text, if provided."
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Overall health last error text, if provided."
+          },
+          "start_time_unix_nano": {
+            "type": "string",
+            "description": "Overall start time as Unix epoch nanoseconds encoded as a string."
+          },
+          "status_time_unix_nano": {
+            "type": "string",
+            "description": "Overall status timestamp as Unix epoch nanoseconds encoded as a string."
+          },
+          "component_health_map": {
+            "type": "object",
+            "description": "Health map keyed by component name.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ComponentHealthStatus"
+            }
+          }
+        },
+        "required": [
+          "healthy",
+          "status",
+          "last_error",
+          "start_time_unix_nano",
+          "status_time_unix_nano",
+          "component_health_map"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "OtelAgent": {
+        "type": "object",
+        "description": "Provider-side snapshot of one OpAMP client record.",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Unique client identifier (typically hex-encoded instance UID; may be \"unknown\" for incomplete identity)."
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Decoded OpAMP capability names currently reported by the client.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "custom_capabilities_reported": {
+            "type": "array",
+            "description": "Custom capability FQDN values reported by the client.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agent_description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Text representation of the latest AgentDescription payload."
+          },
+          "node_age_seconds": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Elapsed seconds since the provider first observed this client."
+          },
+          "last_communication": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Timestamp of the most recent AgentToServer message."
+          },
+          "last_channel": {
+            "type": "string",
+            "enum": [
+              "HTTP",
+              "websocket"
+            ],
+            "nullable": true,
+            "description": "Transport channel used by the most recent communication."
+          },
+          "remote_addr": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last known source IP address for this client."
+          },
+          "current_config": {
+            "type": "string",
+            "nullable": true,
+            "description": "Latest effective/current config reported by the client."
+          },
+          "current_config_version": {
+            "type": "string",
+            "nullable": true,
+            "description": "Version identifier for current_config."
+          },
+          "requested_config": {
+            "type": "string",
+            "nullable": true,
+            "description": "Most recently requested config payload queued by the provider."
+          },
+          "requested_config_version": {
+            "type": "string",
+            "nullable": true,
+            "description": "Version identifier attached to requested_config."
+          },
+          "requested_config_apply_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Optional timestamp indicating when requested_config should be applied."
+          },
+          "client_version": {
+            "type": "string",
+            "nullable": true,
+            "description": "Client software version extracted from service.version in agent description."
+          },
+          "features": {
+            "type": "array",
+            "description": "Feature flags tracked outside OpAMP capability bits.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "commands": {
+            "type": "array",
+            "description": "Queued command records for this client, including sent/unsent state.",
+            "items": {
+              "$ref": "#/components/schemas/CommandRecord"
+            }
+          },
+          "events": {
+            "type": "array",
+            "description": "Recent event timeline entries; items are generic events or command events.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EventHistory"
+                },
+                {
+                  "$ref": "#/components/schemas/CommandRecord"
+                }
+              ]
+            }
+          },
+          "next_actions": {
+            "type": "array",
+            "nullable": true,
+            "description": "Ordered list of server next-actions to apply on upcoming client check-ins.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next_expected_communication": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Predicted next communication timestamp based on heartbeat behavior."
+          },
+          "heartbeat_frequency": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Expected heartbeat frequency in seconds for this client."
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp when this client record was first created in the store."
+          },
+          "component_health": {
+            "type": "object",
+            "nullable": true,
+            "description": "Latest flattened component health map keyed by component name.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ComponentHealthStatus"
+            }
+          },
+          "health": {
+            "nullable": true,
+            "description": "Latest top-level health payload including component health map.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HealthPayload"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "Whether the client has sent an agent_disconnect notification."
+          },
+          "disconnected_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Timestamp when the client was marked disconnected."
+          },
+          "pending_agent_identification": {
+            "type": "string",
+            "nullable": true,
+            "description": "Queued replacement instance UID encoded as hex; null when no pending replacement."
+          },
+          "auth_mechanism": {
+            "type": "string",
+            "enum": [
+              "mtls",
+              "jwt"
+            ],
+            "nullable": true,
+            "description": "Configured client auth mechanism used when agent authentication checks are enabled."
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last received AgentToServer sequence number; minimum-int sentinel before first message."
+          }
+        },
+        "required": [
+          "client_id",
+          "capabilities",
+          "custom_capabilities_reported",
+          "agent_description",
+          "node_age_seconds",
+          "last_communication",
+          "last_channel",
+          "remote_addr",
+          "current_config",
+          "current_config_version",
+          "requested_config",
+          "requested_config_version",
+          "requested_config_apply_at",
+          "client_version",
+          "features",
+          "commands",
+          "events",
+          "next_actions",
+          "next_expected_communication",
+          "heartbeat_frequency",
+          "first_seen",
+          "component_health",
+          "health",
+          "disconnected",
+          "disconnected_at",
+          "pending_agent_identification",
+          "auth_mechanism",
+          "message_id"
+        ]
+      },
+      "OtelAgentsResponse": {
+        "type": "object",
+        "description": "Connected OpAMP agents currently tracked by the provider.",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "description": "Client records for agents not marked as disconnected.",
+            "items": {
+              "$ref": "#/components/schemas/OtelAgent"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Count of items in the agents array."
+          }
+        },
+        "required": [
+          "agents",
+          "total"
+        ]
+      },
+      "ApiClient": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OtelAgent"
+          },
+          {
+            "type": "object",
+            "description": "Client record as returned by /api/clients and /api/clients/{client_id}.",
+            "properties": {
+              "provider_remote_config_enabled": {
+                "type": "boolean",
+                "description": "Whether provider remote configuration is enabled."
+              },
+              "remote_config_capability_reported": {
+                "type": "boolean",
+                "description": "Whether this agent advertised AcceptsRemoteConfig."
+              },
+              "remote_config_files_allowed": {
+                "type": "boolean",
+                "description": "True when both provider configuration and agent capability allow file offers."
+              }
+            },
+            "required": [
+              "provider_remote_config_enabled",
+              "remote_config_capability_reported",
+              "remote_config_files_allowed"
+            ]
+          }
+        ]
+      },
+      "ApiClientList": {
+        "type": "object",
+        "description": "Tracked clients, including disconnected records until retention purge.",
+        "properties": {
+          "clients": {
+            "type": "array",
+            "description": "Clients matching the requested filters.",
+            "items": {
+              "$ref": "#/components/schemas/ApiClient"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Number of returned clients.",
+            "minimum": 0
+          },
+          "pending_approval_total": {
+            "type": "integer",
+            "description": "Count of agents awaiting approval.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "clients",
+          "total",
+          "pending_approval_total"
+        ]
+      },
+      "PendingApprovalList": {
+        "type": "object",
+        "description": "Agents staged for human approval.",
+        "properties": {
+          "clients": {
+            "type": "array",
+            "description": "Pending client snapshots.",
+            "items": {
+              "$ref": "#/components/schemas/OtelAgent"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Number of pending clients.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "clients",
+          "total"
+        ]
+      },
+      "ApprovalDecision": {
+        "type": "object",
+        "description": "One pending agent decision.",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Hex instance UID of a pending agent."
+          },
+          "decision": {
+            "type": "string",
+            "description": "Approve the agent or block it.",
+            "enum": [
+              "approve",
+              "block"
+            ]
+          }
+        },
+        "required": [
+          "client_id",
+          "decision"
+        ]
+      },
+      "ApprovalRequest": {
+        "type": "object",
+        "description": "Batch of pending agent decisions.",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "description": "Non-empty list of decisions.",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDecision"
+            }
+          }
+        },
+        "required": [
+          "decisions"
+        ]
+      },
+      "ApprovalResult": {
+        "type": "object",
+        "description": "Counts of applied decisions.",
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "description": "Number of agents approved.",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "integer",
+            "description": "Number of agents blocked.",
+            "minimum": 0
+          },
+          "pending_approval_total": {
+            "type": "integer",
+            "description": "Remaining pending agents.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "approved",
+          "blocked",
+          "pending_approval_total"
+        ]
+      },
+      "CustomCommandParameter": {
+        "type": "object",
+        "description": "One editable custom command parameter.",
+        "properties": {
+          "parametername": {
+            "type": "string",
+            "description": "Parameter identifier."
+          },
+          "type": {
+            "type": "string",
+            "description": "Parameter value type."
+          },
+          "description": {
+            "type": "string",
+            "description": "Human-readable parameter help."
+          },
+          "isrequired": {
+            "type": "boolean",
+            "description": "Whether the parameter must be supplied."
+          }
+        },
+        "required": [
+          "parametername",
+          "type",
+          "description",
+          "isrequired"
+        ]
+      },
+      "CustomCommandMetadata": {
+        "type": "object",
+        "description": "Available custom command description.",
+        "properties": {
+          "fqdn": {
+            "type": "string",
+            "description": "Custom capability identifier advertised by agents."
+          },
+          "displayname": {
+            "type": "string",
+            "description": "Display label."
+          },
+          "description": {
+            "type": "string",
+            "description": "Command purpose."
+          },
+          "classifier": {
+            "type": "string",
+            "description": "Command classifier.",
+            "enum": [
+              "custom"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "description": "Operation used in legacy key/value requests."
+          },
+          "schema": {
+            "type": "array",
+            "description": "Editable parameter definitions.",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandParameter"
+            }
+          },
+          "reported_by_client": {
+            "type": "boolean",
+            "description": "Whether the queried client advertises this custom capability."
+          }
+        },
+        "required": [
+          "fqdn",
+          "displayname",
+          "description",
+          "classifier",
+          "operation",
+          "schema",
+          "reported_by_client"
+        ]
+      },
+      "CustomCommandList": {
+        "type": "object",
+        "description": "Custom command metadata for UI command selection.",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Available custom commands.",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandMetadata"
+            }
+          }
+        },
+        "required": [
+          "commands"
+        ]
+      },
+      "LegacyCommandRequest": {
+        "type": "object",
+        "description": "Legacy key/value command request. Pass routing keys classifier and operation or action among the pairs.",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "description": "Key/value pairs. Values are normalized to strings.",
+            "items": {
+              "$ref": "#/components/schemas/KeyValueStringPair"
+            }
+          }
+        },
+        "required": [
+          "pairs"
+        ]
+      },
+      "RegisteredCommandRequest": {
+        "type": "object",
+        "description": "Installed custom command request.",
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "description": "Registered command identifier, as returned by command discovery."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Primitive command parameters keyed by parameter name; object and array values are rejected.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "command_id"
+        ]
+      },
+      "CommandRequest": {
+        "description": "Use either an installed command identifier or legacy key/value pairs. A bare array of key/value pairs is also accepted.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RegisteredCommandRequest"
+          },
+          {
+            "$ref": "#/components/schemas/LegacyCommandRequest"
+          },
+          {
+            "type": "array",
+            "description": "Bare legacy key/value pairs.",
+            "items": {
+              "$ref": "#/components/schemas/KeyValueStringPair"
+            }
+          }
+        ]
+      },
+      "ActionsRequest": {
+        "type": "object",
+        "description": "Replace the agent's next actions. Empty array clears them.",
+        "properties": {
+          "actions": {
+            "description": "One action or ordered list of actions.",
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Single action.",
+                "enum": [
+                  "apply_config",
+                  "change_connections"
+                ]
+              },
+              {
+                "type": "array",
+                "description": "Actions to queue.",
+                "items": {
+                  "type": "string",
+                  "description": "Action.",
+                  "enum": [
+                    "apply_config",
+                    "change_connections"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "actions"
+        ]
+      },
+      "HeartbeatRequest": {
+        "type": "object",
+        "description": "Set one agent's expected heartbeat period.",
+        "properties": {
+          "heartbeat_frequency": {
+            "type": "integer",
+            "description": "Positive heartbeat period in seconds.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "heartbeat_frequency"
+        ]
+      },
+      "IdentifyResult": {
+        "type": "object",
+        "description": "New instance UID queued for delivery to the agent.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Queue status.",
+            "enum": [
+              "queued"
+            ]
+          },
+          "new_instance_uid": {
+            "type": "string",
+            "description": "Hex encoded replacement instance UID."
+          }
+        },
+        "required": [
+          "status",
+          "new_instance_uid"
+        ]
+      },
+      "RequestedConfigRequest": {
+        "type": "object",
+        "description": "Queue requested configuration text for one agent.",
+        "properties": {
+          "config": {
+            "type": "string",
+            "description": "Non-empty configuration text."
+          },
+          "version": {
+            "type": "string",
+            "description": "Optional configuration version."
+          },
+          "apply_at": {
+            "type": "string",
+            "description": "Optional ISO 8601 application timestamp.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "config"
+        ]
+      },
+      "RemoteFileInput": {
+        "description": "Server-side local file to include in remote configuration. Paths are resolved on the provider host; the client cannot upload file bytes through this API.",
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Path to an existing file on the provider host."
+          },
+          {
+            "type": "object",
+            "description": "File with optional target name and content type.",
+            "properties": {
+              "source_path": {
+                "type": "string",
+                "description": "Path to an existing file on the provider host."
+              },
+              "path": {
+                "type": "string",
+                "description": "Alternative to source_path."
+              },
+              "target_name": {
+                "type": "string",
+                "description": "Name delivered to the agent."
+              },
+              "target_path": {
+                "type": "string",
+                "description": "Alternative to target_name."
+              },
+              "filename": {
+                "type": "string",
+                "description": "Alternative to target_name."
+              },
+              "content_type": {
+                "type": "string",
+                "description": "Optional media type; inferred from the source file when absent."
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "source_path"
+                ]
+              },
+              {
+                "required": [
+                  "path"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "RemoteSelectionRequest": {
+        "type": "object",
+        "description": "Validate an ordered set of server-side file selections without queueing an offer.",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Non-empty list of files with unique target names.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteFileInput"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "RemoteSelectedFile": {
+        "type": "object",
+        "description": "Normalized file selection.",
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "description": "Absolute source path on the provider host."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "Name to deliver to the agent."
+          },
+          "filename": {
+            "type": "string",
+            "description": "Source file basename."
+          }
+        },
+        "required": [
+          "source_path",
+          "target_name",
+          "filename"
+        ]
+      },
+      "RemoteSelectionResult": {
+        "type": "object",
+        "description": "Validated file selection.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Selection outcome.",
+            "enum": [
+              "accepted"
+            ]
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Target client ID."
+          },
+          "files": {
+            "type": "array",
+            "description": "Normalized file selections.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteSelectedFile"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "client_id",
+          "files"
+        ]
+      },
+      "RemoteValidationHints": {
+        "type": "object",
+        "description": "Optional richer validation hints for an embedded config editor.",
+        "properties": {
+          "config_type": {
+            "type": "string",
+            "description": "Configuration type, such as fluentbit or fluentd."
+          },
+          "version": {
+            "type": "string",
+            "description": "Agent/configuration version used for validation."
+          },
+          "profile": {
+            "type": "string",
+            "description": "Optional validation profile."
+          }
+        }
+      },
+      "RemoteConfigRequest": {
+        "type": "object",
+        "description": "Build and queue an AgentRemoteConfig offer.",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Non-empty list of provider-host source files.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteFileInput"
+            }
+          },
+          "include_hash": {
+            "type": "boolean",
+            "description": "Whether to include a content hash; defaults to true."
+          },
+          "validation": {
+            "$ref": "#/components/schemas/RemoteValidationHints"
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "RemoteFileResult": {
+        "type": "object",
+        "description": "Resolved file included in an offer.",
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "description": "Absolute source path on the provider host."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "Target name delivered to the agent."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "Resolved content type."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "description": "File byte count.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "source_path",
+          "target_name",
+          "content_type",
+          "size_bytes"
+        ]
+      },
+      "RemoteValidationResult": {
+        "type": "object",
+        "description": "Validation result for one file.",
+        "properties": {
+          "target_name": {
+            "type": "string",
+            "description": "File target name."
+          },
+          "validation_mode": {
+            "type": "string",
+            "description": "Applied validation mode, such as basic or config_editor."
+          }
+        },
+        "required": [
+          "target_name",
+          "validation_mode"
+        ]
+      },
+      "RemoteConfigResult": {
+        "type": "object",
+        "description": "Queued remote configuration offer.",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Target client ID."
+          },
+          "files": {
+            "type": "array",
+            "description": "Resolved files.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteFileResult"
+            }
+          },
+          "validation": {
+            "type": "array",
+            "description": "Per-file validation modes.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteValidationResult"
+            }
+          },
+          "config_hash": {
+            "type": "string",
+            "description": "Hex content hash, or empty string when omitted."
+          },
+          "payload_size_bytes": {
+            "type": "integer",
+            "description": "Serialized AgentRemoteConfig size.",
+            "minimum": 0
+          },
+          "queued_action": {
+            "type": "string",
+            "description": "Action queued for the agent.",
+            "enum": [
+              "apply_config"
+            ]
+          },
+          "next_actions": {
+            "type": "array",
+            "description": "Agent actions after queueing.",
+            "items": {
+              "type": "string",
+              "description": "Action name."
+            }
+          },
+          "editor_validation_available": {
+            "type": "boolean",
+            "description": "Whether embedded editor validation is available."
+          }
+        },
+        "required": [
+          "client_id",
+          "files",
+          "validation",
+          "config_hash",
+          "payload_size_bytes",
+          "queued_action",
+          "next_actions",
+          "editor_validation_available"
+        ]
+      },
+      "ConnectionSettingsRequest": {
+        "type": "object",
+        "description": "Queue one serialized protobuf ConnectionSettingsOffers payload.",
+        "properties": {
+          "connection_name": {
+            "type": "string",
+            "description": "Non-empty label used in event history."
+          },
+          "payload_base64": {
+            "type": "string",
+            "description": "Base64 encoded, non-empty serialized ConnectionSettingsOffers protobuf.",
+            "format": "byte"
+          }
+        },
+        "required": [
+          "connection_name",
+          "payload_base64"
+        ]
+      },
+      "ConnectionSettingsResult": {
+        "type": "object",
+        "description": "Queued connection settings offer.",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Target client ID."
+          },
+          "connection_name": {
+            "type": "string",
+            "description": "Offer label."
+          },
+          "payload_size_bytes": {
+            "type": "integer",
+            "description": "Decoded protobuf byte count.",
+            "minimum": 1
+          },
+          "queued_action": {
+            "type": "string",
+            "description": "Action queued for the agent.",
+            "enum": [
+              "change_connections"
+            ]
+          },
+          "next_actions": {
+            "type": "array",
+            "description": "Agent actions after queueing.",
+            "items": {
+              "type": "string",
+              "description": "Action name."
+            }
+          }
+        },
+        "required": [
+          "client_id",
+          "connection_name",
+          "payload_size_bytes",
+          "queued_action",
+          "next_actions"
+        ]
+      },
+      "DiagnosticRemoteConfigRequest": {
+        "type": "object",
+        "description": "Create a remote config payload in diagnostic mode.",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Non-empty provider-host file list.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteFileInput"
+            }
+          },
+          "include_hash": {
+            "type": "boolean",
+            "description": "Whether to include a content hash; defaults to true."
+          },
+          "queue_action": {
+            "type": "boolean",
+            "description": "Whether to enqueue apply_config; defaults to true."
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "DiagnosticRemoteConfigResult": {
+        "type": "object",
+        "description": "Diagnostic remote-config payload result.",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Target client ID."
+          },
+          "diagnostic_enabled": {
+            "type": "boolean",
+            "description": "Diagnostic mode status."
+          },
+          "files": {
+            "type": "array",
+            "description": "Resolved files.",
+            "items": {
+              "$ref": "#/components/schemas/RemoteFileResult"
+            }
+          },
+          "include_hash": {
+            "type": "boolean",
+            "description": "Whether the hash was included."
+          },
+          "config_hash": {
+            "type": "string",
+            "description": "Hex content hash or empty string."
+          },
+          "queued_action": {
+            "type": "string",
+            "description": "Queued action or null when queue_action=false.",
+            "nullable": true
+          },
+          "next_actions": {
+            "type": "array",
+            "description": "Current queued actions.",
+            "nullable": true,
+            "items": {
+              "type": "string",
+              "description": "Action name."
+            }
+          }
+        },
+        "required": [
+          "client_id",
+          "diagnostic_enabled",
+          "files",
+          "include_hash",
+          "config_hash",
+          "queued_action",
+          "next_actions"
+        ]
+      },
+      "UiErrorReport": {
+        "type": "object",
+        "description": "Browser error sent for provider-side logging.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Human-readable error text."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Error kind; defaults to runtime_error."
+          },
+          "source": {
+            "type": "string",
+            "description": "Source label; defaults to browser."
+          },
+          "path": {
+            "type": "string",
+            "description": "Browser path or page URL."
+          },
+          "stack": {
+            "type": "string",
+            "description": "Optional stack trace."
+          },
+          "line": {
+            "type": "integer",
+            "description": "Optional source line number."
+          },
+          "column": {
+            "type": "integer",
+            "description": "Optional source column number."
+          }
+        }
+      },
+      "OkResult": {
+        "type": "object",
+        "description": "Acknowledgement.",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "True when accepted."
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "StatusResult": {
+        "type": "object",
+        "description": "Operation status.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Result status."
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AdvertisedCapability": {
+        "type": "object",
+        "description": "Provider capability display metadata.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable capability key."
+          },
+          "label": {
+            "type": "string",
+            "description": "Display label."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether capability is advertised."
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "enabled"
+        ]
+      },
+      "CommsSettings": {
+        "type": "object",
+        "description": "Provider communication, persistence, authorization, and metrics settings.",
+        "properties": {
+          "delayed_comms_seconds": {
+            "type": "integer",
+            "description": "Warning threshold in seconds.",
+            "minimum": 1
+          },
+          "significant_comms_seconds": {
+            "type": "integer",
+            "description": "Critical threshold in seconds; greater than delayed_comms_seconds.",
+            "minimum": 1
+          },
+          "minutes_keep_disconnected": {
+            "type": "integer",
+            "description": "Minutes to retain disconnected clients.",
+            "minimum": 1
+          },
+          "client_event_history_size": {
+            "type": "integer",
+            "description": "Maximum retained events per client.",
+            "minimum": 1
+          },
+          "human_in_loop_approval": {
+            "type": "boolean",
+            "description": "Whether unknown agents require approval."
+          },
+          "state_persistence_enabled": {
+            "type": "boolean",
+            "description": "Whether provider snapshots are enabled."
+          },
+          "opamp_use_authorization": {
+            "type": "string",
+            "description": "OpAMP transport auth mode; read-only here.",
+            "enum": [
+              "none",
+              "config-token",
+              "idp"
+            ]
+          },
+          "state_save_folder": {
+            "type": "string",
+            "description": "Provider host directory for snapshots."
+          },
+          "retention_count": {
+            "type": "integer",
+            "description": "Maximum snapshot files retained.",
+            "minimum": 1
+          },
+          "state_snapshot_file_count": {
+            "type": "integer",
+            "description": "Current snapshot file count.",
+            "minimum": 0
+          },
+          "autosave_interval_seconds_since_change": {
+            "type": "integer",
+            "description": "Autosave interval in seconds.",
+            "minimum": 1
+          },
+          "metrics_enabled": {
+            "type": "boolean",
+            "description": "Whether metrics endpoints are enabled."
+          },
+          "metrics_graph_history_minutes": {
+            "type": "integer",
+            "description": "Gauge history retention in minutes.",
+            "minimum": 0
+          },
+          "advertised_capabilities": {
+            "type": "array",
+            "description": "Effective server capability flags.",
+            "items": {
+              "$ref": "#/components/schemas/AdvertisedCapability"
+            }
+          },
+          "tls_enabled": {
+            "type": "boolean",
+            "description": "Whether HTTPS is enabled."
+          },
+          "https_certificate_expiry_date": {
+            "type": "string",
+            "description": "Certificate expiry timestamp, if available.",
+            "format": "date",
+            "nullable": true
+          },
+          "https_certificate_days_remaining": {
+            "type": "integer",
+            "description": "Days until expiry, if available.",
+            "nullable": true
+          },
+          "https_certificate_expiring_soon": {
+            "type": "boolean",
+            "description": "Whether expiry is near."
+          }
+        },
+        "required": [
+          "delayed_comms_seconds",
+          "significant_comms_seconds",
+          "minutes_keep_disconnected",
+          "client_event_history_size",
+          "human_in_loop_approval",
+          "state_persistence_enabled",
+          "opamp_use_authorization",
+          "state_save_folder",
+          "retention_count",
+          "state_snapshot_file_count",
+          "autosave_interval_seconds_since_change",
+          "advertised_capabilities"
+        ]
+      },
+      "CommsSettingsUpdate": {
+        "type": "object",
+        "description": "Partial update; omitted values keep current settings. The provider persists accepted values to opamp.json.",
+        "properties": {
+          "delayed_comms_seconds": {
+            "type": "integer",
+            "description": "Positive delayed threshold.",
+            "minimum": 1
+          },
+          "significant_comms_seconds": {
+            "type": "integer",
+            "description": "Positive significant threshold; must exceed delayed threshold.",
+            "minimum": 1
+          },
+          "minutes_keep_disconnected": {
+            "type": "integer",
+            "description": "Positive retention minutes.",
+            "minimum": 1
+          },
+          "client_event_history_size": {
+            "type": "integer",
+            "description": "Positive maximum event count.",
+            "minimum": 1
+          },
+          "human_in_loop_approval": {
+            "type": "boolean",
+            "description": "Enable approval workflow."
+          },
+          "state_persistence_enabled": {
+            "type": "boolean",
+            "description": "Enable snapshots."
+          },
+          "state_save_folder": {
+            "type": "string",
+            "description": "Non-empty provider-host snapshot directory."
+          },
+          "retention_count": {
+            "type": "integer",
+            "description": "Positive snapshot count.",
+            "minimum": 1
+          },
+          "autosave_interval_seconds_since_change": {
+            "type": "integer",
+            "description": "Positive autosave interval in seconds.",
+            "minimum": 1
+          }
+        }
+      },
+      "ClientSettings": {
+        "type": "object",
+        "description": "Global heartbeat default.",
+        "properties": {
+          "default_heartbeat_frequency": {
+            "type": "integer",
+            "description": "Positive heartbeat period in seconds.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "default_heartbeat_frequency"
+        ]
+      },
+      "ClientSettingsUpdateResult": {
+        "type": "object",
+        "description": "Global heartbeat setting and number of updated clients.",
+        "properties": {
+          "default_heartbeat_frequency": {
+            "type": "integer",
+            "description": "New heartbeat period in seconds.",
+            "minimum": 1
+          },
+          "updated_clients": {
+            "type": "integer",
+            "description": "Number of known clients updated.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "default_heartbeat_frequency",
+          "updated_clients"
+        ]
+      },
+      "DiagnosticStatus": {
+        "type": "object",
+        "description": "Diagnostic and state-persistence status.",
+        "properties": {
+          "diagnostic_enabled": {
+            "type": "boolean",
+            "description": "Whether diagnostic-only routes are enabled."
+          },
+          "state_persistence_enabled": {
+            "type": "boolean",
+            "description": "Whether snapshots are enabled."
+          },
+          "state_persistence": {
+            "type": "object",
+            "description": "Current restore/save status metadata.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "diagnostic_enabled",
+          "state_persistence_enabled",
+          "state_persistence"
+        ]
+      },
+      "SnapshotResult": {
+        "type": "object",
+        "description": "Saved provider snapshot metadata.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Save status.",
+            "enum": [
+              "saved"
+            ]
+          },
+          "snapshot_path": {
+            "type": "string",
+            "description": "Provider-host snapshot path.",
+            "nullable": true
+          },
+          "saved_at_utc": {
+            "type": "string",
+            "description": "UTC save time.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "snapshot_path",
+          "saved_at_utc"
+        ]
+      },
+      "ServerConfigView": {
+        "type": "object",
+        "description": "Diagnostic-only rendered provider configuration.",
+        "properties": {
+          "diagnostic_enabled": {
+            "type": "boolean",
+            "description": "True when this route is available."
+          },
+          "config_path": {
+            "type": "string",
+            "description": "Absolute provider-host path to the JSON config."
+          },
+          "config_text": {
+            "type": "string",
+            "description": "Pretty-printed JSON configuration text."
+          }
+        },
+        "required": [
+          "diagnostic_enabled",
+          "config_path",
+          "config_text"
+        ]
+      },
+      "GlobalSettingsHelp": {
+        "type": "object",
+        "description": "Help entries keyed by settings field.",
+        "properties": {
+          "fields": {
+            "type": "object",
+            "description": "Full help records keyed by field name.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "tooltips": {
+            "type": "object",
+            "description": "Tooltip text keyed by field name.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fields",
+          "tooltips"
+        ]
+      },
+      "UiFeature": {
+        "type": "object",
+        "description": "One installed feature menu item.",
+        "properties": {
+          "entry_point": {
+            "type": "string",
+            "description": "Python registration callback reference."
+          },
+          "label": {
+            "type": "string",
+            "description": "Display label."
+          },
+          "url": {
+            "type": "string",
+            "description": "Feature UI path."
+          },
+          "target": {
+            "type": "string",
+            "description": "Browser navigation target."
+          }
+        },
+        "required": [
+          "entry_point",
+          "label",
+          "url",
+          "target"
+        ]
+      },
+      "UiFeatures": {
+        "type": "object",
+        "description": "Available provider feature menu items.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Features with menu metadata.",
+            "items": {
+              "$ref": "#/components/schemas/UiFeature"
+            }
+          },
+          "component_entry_points_registered": {
+            "type": "array",
+            "description": "Successfully registered callbacks.",
+            "items": {
+              "type": "string",
+              "description": "Python entry point reference."
+            }
+          }
+        },
+        "required": [
+          "items",
+          "component_entry_points_registered"
+        ]
+      },
+      "UiPlugin": {
+        "type": "object",
+        "description": "Display-safe provider plugin availability.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Plugin display name."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the plugin is active."
+          },
+          "description": {
+            "type": "string",
+            "description": "Plugin purpose."
+          },
+          "commands": {
+            "type": "array",
+            "description": "Optional custom command name/version descriptions.",
+            "items": {
+              "type": "object",
+              "description": "Command version.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Display name."
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Resolved version."
+                }
+              },
+              "required": [
+                "name",
+                "version"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "available",
+          "description"
+        ]
+      },
+      "UiVersion": {
+        "type": "object",
+        "description": "Provider product version and plugin availability.",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Product version string."
+          },
+          "plugins": {
+            "type": "array",
+            "description": "Built-in feature and custom command summaries.",
+            "items": {
+              "$ref": "#/components/schemas/UiPlugin"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "plugins"
+        ]
+      },
+      "GraphPoint": {
+        "type": "object",
+        "description": "One retained gauge sample.",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "description": "UTC sample time.",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "Gauge value."
+          }
+        },
+        "required": [
+          "timestamp",
+          "value"
+        ]
+      },
+      "GraphSample": {
+        "type": "object",
+        "description": "Current gauge sample.",
+        "properties": {
+          "labels": {
+            "type": "object",
+            "description": "Label values keyed by metric label name.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "Current value."
+          }
+        },
+        "required": [
+          "labels",
+          "value"
+        ]
+      },
+      "GraphSeries": {
+        "type": "object",
+        "description": "Retained gauge series for one label set.",
+        "properties": {
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Metric label values."
+          },
+          "points": {
+            "type": "array",
+            "description": "Chronological samples.",
+            "items": {
+              "$ref": "#/components/schemas/GraphPoint"
+            }
+          }
+        },
+        "required": [
+          "labels",
+          "points"
+        ]
+      },
+      "GraphMetric": {
+        "type": "object",
+        "description": "One graphable provider gauge.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Metric name."
+          },
+          "type": {
+            "type": "string",
+            "description": "Prometheus metric type."
+          },
+          "help": {
+            "type": "string",
+            "description": "Metric help text."
+          },
+          "labels": {
+            "type": "array",
+            "description": "Declared label names.",
+            "items": {
+              "type": "string",
+              "description": "Label name."
+            }
+          },
+          "current": {
+            "type": "array",
+            "description": "Current gauge samples.",
+            "items": {
+              "$ref": "#/components/schemas/GraphSample"
+            }
+          },
+          "series": {
+            "type": "array",
+            "description": "Historical samples; empty when retention is disabled.",
+            "items": {
+              "$ref": "#/components/schemas/GraphSeries"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "help",
+          "labels",
+          "current",
+          "series"
+        ]
+      },
+      "GraphsResponse": {
+        "type": "object",
+        "description": "Graphable provider gauge data.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether metrics are enabled."
+          },
+          "retention_minutes": {
+            "type": "integer",
+            "description": "Configured gauge history duration.",
+            "minimum": 0
+          },
+          "generated_at": {
+            "type": "string",
+            "description": "UTC response timestamp.",
+            "format": "date-time"
+          },
+          "metrics": {
+            "type": "array",
+            "description": "Selected graphable metrics.",
+            "items": {
+              "$ref": "#/components/schemas/GraphMetric"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "retention_minutes",
+          "generated_at",
+          "metrics"
+        ]
+      },
+      "CommandMetadata": {
+        "type": "object",
+        "description": "Provider command available for queueing, including standard and custom commands.",
+        "properties": {
+          "fqdn": {
+            "type": "string",
+            "description": "Capability FQDN; may be empty for standard commands."
+          },
+          "displayname": {
+            "type": "string",
+            "description": "Human-readable command name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Command purpose."
+          },
+          "classifier": {
+            "type": "string",
+            "description": "Routing classifier.",
+            "enum": [
+              "command",
+              "custom"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "description": "Operation name used in command requests."
+          },
+          "schema": {
+            "type": "array",
+            "description": "Editable parameter definitions; may be empty.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "parametername": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "isrequired": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "fqdn",
+          "displayname",
+          "description",
+          "classifier",
+          "operation",
+          "schema"
+        ]
+      },
+      "CommandList": {
+        "type": "object",
+        "description": "All available standard and custom provider commands.",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Available command metadata.",
+            "items": {
+              "$ref": "#/components/schemas/CommandMetadata"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of commands."
+          }
+        },
+        "required": [
+          "commands",
+          "total"
+        ]
+      }
+    }
+  },
+  "paths": {
+    "/tool/otelAgents": {
+      "get": {
+        "summary": "List connected agents",
+        "description": "Returns provider-tracked agents with optional query filters. By default, only agents that are not disconnected are returned.",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected agents returned successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtelAgentsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Returned when bearer auth is enabled and the Authorization header is missing or invalid.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer auth challenge for unauthorized requests.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Returned when bearer auth is enabled and the token is not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "listOtelAgents",
+        "tags": [
+          "Tools"
+        ],
+        "parameters": [
+          {
+            "name": "agent_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against `agent_description`."
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against `client_id`."
+          },
+          {
+            "name": "communication_before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Return only agents where `last_communication` is strictly less than this timestamp."
+          },
+          {
+            "name": "communication_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Return only agents where `last_communication` is strictly greater than this timestamp."
+          },
+          {
+            "name": "client_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against `client_version`."
+          },
+          {
+            "name": "mdisconnected",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "When omitted, only connected agents are returned. When set, filters by the `disconnected` field."
+          },
+          {
+            "name": "supports_command_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive command-name filter against command metadata (operation, display name, or capability fqdn) and client-reported command support."
+          },
+          {
+            "name": "service_instance_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against `service.instance.id` values extracted from `agent_description` (falls back to `client_id` when service instance id is unavailable)."
+          },
+          {
+            "name": "host_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against `host.name` extracted from `agent_description`."
+          },
+          {
+            "name": "host_ip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring filter against host IP values extracted from `remote_addr` and `host.ip` attributes."
+          },
+          {
+            "name": "invertFilter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "When true, invert all active text/host/command/disconnected/time filters and return non-matching records."
+          }
+        ]
+      }
+    },
+    "/tool/commands": {
+      "get": {
+        "summary": "List available commands",
+        "description": "Returns all available commands, including OpAMP-standard and custom.",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "Commands returned successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Returned when bearer auth is enabled and the Authorization header is missing or invalid.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer auth challenge for unauthorized requests.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Returned when bearer auth is enabled and the token is not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "listAllCommands",
+        "tags": [
+          "Tools"
+        ]
+      }
+    },
+    "/tool": {
+      "get": {
+        "summary": "Get tool API specification",
+        "description": "Returns this OpenAPI specification document.",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool OpenAPI specification returned successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Returned when bearer auth is enabled and the Authorization header is missing or invalid.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer auth challenge for unauthorized requests.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Returned when bearer auth is enabled and the token is not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getToolOpenapi",
+        "tags": [
+          "Tools"
+        ]
+      }
+    },
+    "/api/clients": {
+      "get": {
+        "operationId": "listClients",
+        "summary": "List tracked clients",
+        "description": "Returns connected and retained disconnected clients. Active text filters use case-insensitive substring matching and OR semantics; invertFilter negates the combined match. Reading this endpoint may purge disconnected clients past retention.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "service_instance_id",
+            "in": "query",
+            "description": "Case-insensitive substring of service.instance.id; falls back to client_id.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Service instance ID."
+            }
+          },
+          {
+            "name": "client_version",
+            "in": "query",
+            "description": "Case-insensitive substring of client_version.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Client version."
+            }
+          },
+          {
+            "name": "host_name",
+            "in": "query",
+            "description": "Case-insensitive substring of host.name/hostname agent attributes.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Host name."
+            }
+          },
+          {
+            "name": "host_ip",
+            "in": "query",
+            "description": "Case-insensitive substring of remote_addr or host IP attributes.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Host IP."
+            }
+          },
+          {
+            "name": "invertFilter",
+            "in": "query",
+            "description": "Invert the OR of active text filters. Accepted values: true, false, 1, 0, yes, no, on, off.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List tracked clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiClientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}": {
+      "get": {
+        "operationId": "getClient",
+        "summary": "Get client",
+        "description": "Return the provider state for one tracked client.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiClient"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteClient",
+        "summary": "Remove client",
+        "description": "Remove one client record from provider memory.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remove client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/pending": {
+      "get": {
+        "operationId": "listPendingApprovals",
+        "summary": "List pending agents",
+        "description": "Return agents awaiting human approval. The queue is populated only when human_in_loop_approval is enabled.",
+        "tags": [
+          "Approvals"
+        ],
+        "responses": {
+          "200": {
+            "description": "List pending agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingApprovalList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "applyPendingApprovals",
+        "summary": "Approve or block pending agents",
+        "description": "Apply each valid decision and return resulting counts. Unknown items are skipped; blocking records an audit event.",
+        "tags": [
+          "Approvals"
+        ],
+        "requestBody": {
+          "description": "Non-empty decisions array.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approve or block pending agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/commands/custom": {
+      "get": {
+        "operationId": "listCustomCommands",
+        "summary": "List custom commands",
+        "description": "Return installed custom command metadata. When client_id is supplied, reported_by_client indicates whether that agent advertised each capability.",
+        "tags": [
+          "Commands"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "description": "Optional tracked client ID used to mark advertised capabilities.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List custom commands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomCommandList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/commands": {
+      "post": {
+        "operationId": "queueClientCommand",
+        "summary": "Queue command",
+        "description": "Queue a provider-built command. Use command_id for installed custom commands, or legacy classifier/operation key-value pairs. Returns the queued command record.",
+        "tags": [
+          "Commands"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "One registered command or a legacy pair envelope/array.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queue command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The agent lacks a required advertised capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/actions": {
+      "post": {
+        "operationId": "setClientActions",
+        "summary": "Replace next actions",
+        "description": "Set the actions sent at the next agent check-in; an empty list clears queued actions.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "One action string or ordered array.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replace next actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtelAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/heartbeat-frequency": {
+      "put": {
+        "operationId": "setClientHeartbeatFrequency",
+        "summary": "Set client heartbeat",
+        "description": "Set one client's positive expected heartbeat period and append an event.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Heartbeat period in seconds.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set client heartbeat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtelAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/identify": {
+      "post": {
+        "operationId": "issueClientIdentification",
+        "summary": "Queue new instance UID",
+        "description": "Generate and queue a replacement instance UID for an agent.",
+        "tags": [
+          "Clients"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue new instance UID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifyResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/config": {
+      "post": {
+        "operationId": "setRequestedConfig",
+        "summary": "Queue requested config",
+        "description": "Set non-empty requested configuration text and optional version/application time.",
+        "tags": [
+          "Remote configuration"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Configuration text and optional metadata.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestedConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queue requested config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtelAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/remote-config-selection": {
+      "post": {
+        "operationId": "validateRemoteConfigSelection",
+        "summary": "Validate remote file selection",
+        "description": "Validate and normalize paths to existing files on the provider host. This does not queue a remote-config offer.",
+        "tags": [
+          "Remote configuration"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Non-empty file selections.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSelectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validate remote file selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSelectionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Feature is disabled or authorization denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/remote-config": {
+      "post": {
+        "operationId": "queueRemoteConfig",
+        "summary": "Queue remote file offer",
+        "description": "Validate existing provider-host files, build an AgentRemoteConfig payload, and queue apply_config. Requires provider remote config enabled and the agent's AcceptsRemoteConfig capability.",
+        "tags": [
+          "Remote configuration"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Provider-host files, optional hash, and validation hints.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queue remote file offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteConfigResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Feature is disabled or authorization denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The agent lacks a required advertised capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/{client_id}/connection-settings": {
+      "post": {
+        "operationId": "queueConnectionSettings",
+        "summary": "Queue connection settings",
+        "description": "Queue a serialized ConnectionSettingsOffers protobuf and change_connections action. Requires provider connection settings support.",
+        "tags": [
+          "Remote configuration"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Name and base64 protobuf payload.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queue connection settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionSettingsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Feature is disabled or authorization denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/test/clients/{client_id}/remote-config": {
+      "post": {
+        "operationId": "buildDiagnosticRemoteConfig",
+        "summary": "Build test remote config",
+        "description": "Diagnostic-only route that builds a remote-config payload from provider-host files; optionally queues apply_config.",
+        "tags": [
+          "Diagnostics"
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "description": "Hex instance UID identifying a tracked client.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Test file list and queue/hash toggles.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosticRemoteConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Build test remote config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticRemoteConfigResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Feature is disabled or authorization denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/client-errors": {
+      "post": {
+        "operationId": "reportClientUiError",
+        "summary": "Report browser error",
+        "description": "Log a browser-side UI error in provider logs. Intended for UI diagnostics.",
+        "tags": [
+          "Diagnostics"
+        ],
+        "requestBody": {
+          "description": "Browser error details.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UiErrorReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report browser error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/comms": {
+      "get": {
+        "operationId": "getCommsSettings",
+        "summary": "Get provider settings",
+        "description": "Return communication thresholds, approval, snapshot, auth, metrics, TLS, and capability display settings.",
+        "tags": [
+          "Settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get provider settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCommsSettings",
+        "summary": "Update provider settings",
+        "description": "Partially update communication, approval, and snapshot settings. Values are persisted to the shared OpAMP JSON file; delayed threshold must be below significant threshold.",
+        "tags": [
+          "Settings"
+        ],
+        "requestBody": {
+          "description": "One or more settings fields.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommsSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update provider settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommsSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to persist provider settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/client": {
+      "get": {
+        "operationId": "getClientSettings",
+        "summary": "Get client defaults",
+        "description": "Return the global default heartbeat period.",
+        "tags": [
+          "Settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get client defaults",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateClientSettings",
+        "summary": "Update client defaults",
+        "description": "Persist a positive default heartbeat period and apply it to known clients.",
+        "tags": [
+          "Settings"
+        ],
+        "requestBody": {
+          "description": "New positive heartbeat period.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update client defaults",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSettingsUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to persist provider settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/diagnostic": {
+      "get": {
+        "operationId": "getDiagnosticSettings",
+        "summary": "Get diagnostic status",
+        "description": "Return diagnostic-mode and state-persistence status metadata.",
+        "tags": [
+          "Diagnostics"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get diagnostic status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/server-opamp-config": {
+      "get": {
+        "operationId": "getServerOpampConfig",
+        "summary": "View server config",
+        "description": "Diagnostic-only view of the provider's resolved JSON configuration file. May contain deployment-sensitive values; access follows UI authorization.",
+        "tags": [
+          "Diagnostics"
+        ],
+        "responses": {
+          "200": {
+            "description": "View server config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerConfigView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Feature is disabled or authorization denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested client or resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/state/save": {
+      "post": {
+        "operationId": "saveProviderState",
+        "summary": "Save provider snapshot",
+        "description": "Write a provider state snapshot immediately when persistence is enabled.",
+        "tags": [
+          "Settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Save provider snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Snapshot save failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/help/global-settings": {
+      "get": {
+        "operationId": "getGlobalSettingsHelp",
+        "summary": "Get settings help",
+        "description": "Return full help records and tooltip text keyed by settings field.",
+        "tags": [
+          "UI metadata"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get settings help",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSettingsHelp"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ui/features": {
+      "get": {
+        "operationId": "getUiFeatures",
+        "summary": "Get UI features",
+        "description": "List successfully registered provider feature menu items and callback identifiers.",
+        "tags": [
+          "UI metadata"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get UI features",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiFeatures"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ui/version": {
+      "get": {
+        "operationId": "getUiVersion",
+        "summary": "Get provider version",
+        "description": "Return product version and path-free plugin availability for UI display. This product version is distinct from info.version in this API contract.",
+        "tags": [
+          "UI metadata"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get provider version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/graphs": {
+      "get": {
+        "operationId": "getMetricGraphs",
+        "summary": "Get metric graphs",
+        "description": "Return current graphable provider gauge values and retained history. Repeat metric to select names; unknown names are ignored. Enabled by provider.metrics.enabled.",
+        "tags": [
+          "Metrics"
+        ],
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "description": "Graphable metric name; repeat for multiple metrics.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get metric graphs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Provider metrics are disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "getPrometheusMetrics",
+        "summary": "Get Prometheus metrics",
+        "description": "Return provider metrics in Prometheus text exposition format when enabled.",
+        "tags": [
+          "Metrics"
+        ],
+        "responses": {
+          "200": {
+            "description": "Get Prometheus metrics",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "description": "Prometheus text exposition."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Provider metrics are disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shutdown": {
+      "post": {
+        "operationId": "shutdownProvider",
+        "summary": "Shut down provider",
+        "description": "Close active WebSocket connections and request process shutdown after sending the response.",
+        "tags": [
+          "Settings"
+        ],
+        "requestBody": {
+          "description": "Explicit confirmation is required.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Explicit shutdown confirmation.",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Must be true."
+                  }
+                },
+                "required": [
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shut down provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or request payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token is missing or invalid when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when UI authorization is enabled.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bearer token is not permitted when UI authorization is enabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current provider origin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Clients",
+      "description": "Inspect and manage provider-tracked agents."
+    },
+    {
+      "name": "Approvals",
+      "description": "Human approval queue for unknown agents."
+    },
+    {
+      "name": "Commands",
+      "description": "Discover and queue provider and custom commands."
+    },
+    {
+      "name": "Remote configuration",
+      "description": "Queue configuration and connection changes for agents."
+    },
+    {
+      "name": "Settings",
+      "description": "Read and update provider runtime settings."
+    },
+    {
+      "name": "Diagnostics",
+      "description": "Diagnostic-only or operational endpoints."
+    },
+    {
+      "name": "UI metadata",
+      "description": "Metadata consumed by provider and third-party user interfaces."
+    },
+    {
+      "name": "Metrics",
+      "description": "Prometheus exposition and JSON graph data."
+    },
+    {
+      "name": "Tools",
+      "description": "Read-only tool API."
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    },
+    {}
+  ]
+}

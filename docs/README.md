@@ -35,6 +35,10 @@ embedded server-side scenarios, released wheel installation, repository and
 cloud automation, CLI tooling, and the handoff to consumer-side installation.
 The build material below is aimed at developers and release engineers.
 
+For third-party dashboards and automation, use the versioned
+[provider OpenAPI specification](provider_openapi.json) and the
+[endpoint overview](endpoints.md).
+
 ## Build and packaging overview
 
 The repository has two main packaging flows:

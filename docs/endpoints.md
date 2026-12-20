@@ -2,6 +2,12 @@
 
 This document lists the HTTP and WebSocket endpoints exposed by the provider.
 
+The versioned [provider OpenAPI contract](provider_openapi.json) describes the
+provider-owned HTTP management, tool, and metrics routes with request and response
+schemas. Optional embedded services expose distinct APIs and may not be mounted
+in every deployment. The OpAMP wire transport and MCP transport are outside that
+OpenAPI contract.
+
 ## Bearer-Token Protection Scope
 
 Bearer protection is controlled by provider config plus environment-backed secrets/JWT settings:
@@ -43,6 +49,7 @@ including `service_instance_id`, `client_version`, `host_name`, `host_ip`, and
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/clients` | List tracked clients (`pending_approval_total` included). |
+| POST | `/api/client-errors` | Record browser-side UI errors in provider logs. |
 | GET | `/api/clients/<client_id>` | Get one client record. |
 | DELETE | `/api/clients/<client_id>` | Remove a client record. |
 | GET | `/api/approvals/pending` | List pending-approval agents. |
@@ -52,15 +59,22 @@ including `service_instance_id`, `client_version`, `host_name`, `host_ip`, and
 | PUT | `/api/clients/<client_id>/heartbeat-frequency` | Set heartbeat frequency for one client. |
 | POST | `/api/clients/<client_id>/identify` | Queue new instance UID for client. |
 | POST | `/api/clients/<client_id>/config` | Set requested config for a client. |
+| POST | `/api/clients/<client_id>/remote-config-selection` | Validate provider-host file selections without queueing an offer. |
+| POST | `/api/clients/<client_id>/remote-config` | Validate provider-host files and queue a remote-config offer. |
+| POST | `/api/clients/<client_id>/connection-settings` | Queue a base64-encoded ConnectionSettingsOffers protobuf. |
 | GET | `/api/commands/custom` | List custom command metadata for the UI. |
 | GET | `/api/settings/comms` | Get communication threshold settings. |
 | PUT | `/api/settings/comms` | Update communication threshold settings. |
 | GET | `/api/settings/diagnostic` | Get diagnostic and state-persistence status metadata for UI feature-gating/health display. |
+| GET | `/api/settings/server-opamp-config` | View the resolved provider JSON config when diagnostic mode is enabled. |
 | GET | `/api/metrics/graphs` | Get current gauge values and optional retained gauge-series history for internal dashboard views. |
 | POST | `/api/settings/state/save` | Force an immediate provider state snapshot save (when persistence is enabled). |
 | GET | `/api/settings/client` | Get global client settings. |
 | PUT | `/api/settings/client` | Update global client settings. |
 | GET | `/api/help/global-settings` | Get shared help text for Global Settings labels/tooltips. |
+| GET | `/api/ui/features` | List registered provider UI features. |
+| GET | `/api/ui/version` | Get provider product version and plugin availability. |
+| POST | `/api/test/clients/<client_id>/remote-config` | Build a test remote-config payload when diagnostic mode is enabled. |
 | POST | `/api/shutdown` | Shutdown server (requires `{"confirm": true}`). |
 
 `GET /api/clients` query parameters:
