@@ -15,6 +15,7 @@
 import logging
 import pathlib
 import sys
+from types import SimpleNamespace
 
 from opamp_provider import config as provider_config
 from opamp_provider import server as provider_server
@@ -296,7 +297,7 @@ def test_server_main_restore_missing_snapshot_sets_missing_status(monkeypatch, c
     def fake_set_restore_status(status: str, detail: str = "") -> None:
         statuses.append((status, detail))
 
-    def fake_resolve_restore_snapshot_path(*, state_file_prefix: str, restore_option: str):
+    def fake_resolve_restore_snapshot_path(*, config, restore_option: str):
         raise FileNotFoundError("missing snapshot")
 
     monkeypatch.setattr(provider_server.app, "run", fake_run)
@@ -309,8 +310,8 @@ def test_server_main_restore_missing_snapshot_sets_missing_status(monkeypatch, c
     monkeypatch.setattr(provider_server, "set_state_restore_status", fake_set_restore_status)
     monkeypatch.setattr(
         provider_server,
-        "resolve_restore_snapshot_path",
-        fake_resolve_restore_snapshot_path,
+        "create_state_persistence",
+        lambda _config: SimpleNamespace(resolve_restore_id=fake_resolve_restore_snapshot_path),
     )
     monkeypatch.setattr(
         sys,
@@ -364,14 +365,14 @@ def test_server_main_restore_explicit_snapshot_path_uses_argument(monkeypatch, c
     def fake_set_restore_status(status: str, detail: str = "") -> None:
         statuses.append((status, detail))
 
-    def fake_resolve_restore_snapshot_path(*, state_file_prefix: str, restore_option: str):
-        resolved["state_file_prefix"] = state_file_prefix
+    def fake_resolve_restore_snapshot_path(*, config, restore_option: str):
+        resolved["state_file_prefix"] = config.state_file_prefix
         resolved["restore_option"] = restore_option
-        return pathlib.Path(explicit_snapshot)
+        return str(pathlib.Path(explicit_snapshot))
 
-    def fake_restore_state_snapshot(*, store, snapshot_path, logger=None):
+    def fake_restore_state_snapshot(*, store, snapshot_id, logger=None):
         called["order"].append("restore")
-        called["snapshot_path"] = str(snapshot_path)
+        called["snapshot_path"] = str(snapshot_id)
         return {
             "clients": 0,
             "pending_approvals": 0,
@@ -391,13 +392,11 @@ def test_server_main_restore_explicit_snapshot_path_uses_argument(monkeypatch, c
     monkeypatch.setattr(provider_server, "set_state_restore_status", fake_set_restore_status)
     monkeypatch.setattr(
         provider_server,
-        "resolve_restore_snapshot_path",
-        fake_resolve_restore_snapshot_path,
-    )
-    monkeypatch.setattr(
-        provider_server,
-        "restore_state_snapshot",
-        fake_restore_state_snapshot,
+        "create_state_persistence",
+        lambda _config: SimpleNamespace(
+            resolve_restore_id=fake_resolve_restore_snapshot_path,
+            restore=fake_restore_state_snapshot,
+        ),
     )
     monkeypatch.setattr(
         sys,
@@ -446,10 +445,10 @@ def test_server_main_restore_invalid_snapshot_sets_failed_status(monkeypatch) ->
     def fake_set_restore_status(status: str, detail: str = "") -> None:
         statuses.append((status, detail))
 
-    def fake_resolve_restore_snapshot_path(*, state_file_prefix: str, restore_option: str):
-        return pathlib.Path("/tmp/opamp_server_state.20260409T103000Z.json")
+    def fake_resolve_restore_snapshot_path(*, config, restore_option: str):
+        return str(pathlib.Path("/tmp/opamp_server_state.20260409T103000Z.json"))
 
-    def fake_restore_state_snapshot(*, store, snapshot_path, logger=None):
+    def fake_restore_state_snapshot(*, store, snapshot_id, logger=None):
         raise ValueError("invalid snapshot payload")
 
     monkeypatch.setattr(provider_server.app, "run", fake_run)
@@ -462,13 +461,11 @@ def test_server_main_restore_invalid_snapshot_sets_failed_status(monkeypatch) ->
     monkeypatch.setattr(provider_server, "set_state_restore_status", fake_set_restore_status)
     monkeypatch.setattr(
         provider_server,
-        "resolve_restore_snapshot_path",
-        fake_resolve_restore_snapshot_path,
-    )
-    monkeypatch.setattr(
-        provider_server,
-        "restore_state_snapshot",
-        fake_restore_state_snapshot,
+        "create_state_persistence",
+        lambda _config: SimpleNamespace(
+            resolve_restore_id=fake_resolve_restore_snapshot_path,
+            restore=fake_restore_state_snapshot,
+        ),
     )
     monkeypatch.setattr(
         sys,

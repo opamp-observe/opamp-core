@@ -27,12 +27,8 @@ from opamp_provider import config as provider_config
 from opamp_provider.app import app, set_state_restore_status
 from opamp_provider.component_version import component_version_text
 from opamp_provider.message_log import configure_message_log
+from opamp_provider.persistence import RESTORE_AUTO, create_state_persistence
 from opamp_provider.state import STORE
-from opamp_provider.state_persistence import (
-    RESTORE_AUTO,
-    resolve_restore_snapshot_path,
-    restore_state_snapshot,
-)
 from shared.observability import attach_observability
 from shared.plugin_management import add_plugin_cli_arguments, run_plugin_cli_action
 
@@ -211,10 +207,13 @@ def _initialize_provider_runtime(
     logger: logging.Logger,
 ) -> None:
     """Initialize shared provider runtime state from loaded configuration."""
-    logger.info(
-        "state persistence file prefix: %s",
-        config.state_persistence.state_file_prefix,
+    persistence = config.state_persistence
+    location = (
+        persistence.state_file_prefix
+        if persistence.backend == provider_config.STATE_BACKEND_FILE
+        else persistence.database_path
     )
+    logger.debug("state persistence backend=%s location=%s", persistence.backend, location)
     STORE.set_default_heartbeat_frequency(
         config.default_heartbeat_frequency,
         max_events=config.client_event_history_size,
@@ -248,8 +247,9 @@ def _apply_restore_option(
         return
 
     try:
-        restore_path = resolve_restore_snapshot_path(
-            state_file_prefix=config.state_persistence.state_file_prefix,
+        backend = create_state_persistence(config.state_persistence)
+        restore_path = backend.resolve_restore_id(
+            config=config.state_persistence,
             restore_option=restore_option,
         )
     except FileNotFoundError as exc:
@@ -262,9 +262,9 @@ def _apply_restore_option(
 
     logger.info("state restore using snapshot file: %s", restore_path)
     try:
-        summary = restore_state_snapshot(
+        summary = backend.restore(
             store=STORE,
-            snapshot_path=restore_path,
+            snapshot_id=restore_path,
             logger=logger,
         )
         set_state_restore_status("restored", json.dumps(summary, sort_keys=True))

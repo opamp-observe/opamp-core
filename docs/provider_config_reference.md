@@ -97,7 +97,9 @@ For local HTTPS and self-signed certificate setup, use:
 | Key | Type | Built-in default | Default repo value | Editable in UI | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `provider.state_persistence.enabled` | boolean | `false` | `true` | Yes | Enables persisted provider state snapshots. If the target folder is invalid, persistence is disabled for that run and startup continues. |
-| `provider.state_persistence.state_file_prefix` | string | `runtime/opamp_server_state` | `server-state\\opamp_server_state` | Indirectly | UI edits use `state_save_folder`, which updates the parent folder while preserving the snapshot base filename. |
+| `provider.state_persistence.backend` | string | `file` | `file` | No | `file` stores timestamped JSON snapshots; `database` stores snapshots in SQLite. `OPAMP_PROVIDER_STATE_BACKEND` takes precedence. |
+| `provider.state_persistence.database_path` | string | `runtime/opamp_server_state.sqlite3` | Not set | No | SQLite file path, relative to the config file if not absolute. `OPAMP_PROVIDER_STATE_DATABASE_PATH` takes precedence. |
+| `provider.state_persistence.state_file_prefix` | string | `runtime/opamp_server_state` | `server-state\\opamp_server_state` | Indirectly | For the file backend, UI edits use `state_save_folder`, which updates the parent folder while preserving the snapshot base filename. |
 | `provider.state_persistence.retention_count` | integer | `5` | `3` | Yes | Number of newest snapshot files to keep. UI/API updates require a positive integer. |
 | `provider.state_persistence.flush_mode` | string | `graceful_shutdown` | `graceful_shutdown` | No | Current persistence mode written into config. |
 | `provider.state_persistence.autosave_interval_seconds_since_change` | integer | `600` | `60` | Yes | Autosave interval after non-heartbeat state changes. UI/API updates require a positive integer. |

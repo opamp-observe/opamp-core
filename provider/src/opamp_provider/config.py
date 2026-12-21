@@ -20,7 +20,7 @@ import os
 import pathlib
 import shutil
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -74,6 +74,10 @@ CFG_TLS_KEY_FILE = "key_file"  # Provider TLS key for server private key path.
 CFG_TLS_TRUST_ANCHOR_MODE = "trust_anchor_mode"  # Provider TLS key for trust-anchor policy mode.
 CFG_STATE_PERSISTENCE = "state_persistence"  # Provider JSON key for runtime state persistence settings.
 CFG_STATE_PERSISTENCE_ENABLED = "enabled"  # Provider state persistence key toggling snapshot persistence.
+CFG_STATE_BACKEND = "backend"  # Snapshot storage implementation selector.
+CFG_STATE_DATABASE_PATH = "database_path"  # SQLite database file path.
+ENV_STATE_BACKEND = "OPAMP_PROVIDER_STATE_BACKEND"  # Backend selector override.
+ENV_STATE_DATABASE_PATH = "OPAMP_PROVIDER_STATE_DATABASE_PATH"  # SQLite path override.
 CFG_STATE_FILE_PREFIX = "state_file_prefix"  # Provider state persistence key for snapshot path prefix.
 CFG_STATE_RETENTION_COUNT = "retention_count"  # Provider state persistence key for number of retained snapshots.
 CFG_STATE_FLUSH_MODE = "flush_mode"  # Provider state persistence key for flush strategy.
@@ -119,6 +123,10 @@ TLS_TRUST_ANCHOR_FULL_CHAIN_TO_ROOT = "full_chain_to_root"  # Trust-anchor mode 
 TLS_TRUST_ANCHOR_NONE = "none"  # Trust-anchor mode for local self-signed development without CA-anchor checks.
 DEFAULT_TLS_TRUST_ANCHOR_MODE = TLS_TRUST_ANCHOR_FULL_CHAIN_TO_ROOT  # Default provider trust-anchor mode.
 DEFAULT_STATE_PERSISTENCE_ENABLED = False  # Default persistence behavior remains in-memory only.
+STATE_BACKEND_FILE = "file"  # Timestamped JSON snapshot backend.
+STATE_BACKEND_DATABASE = "database"  # SQLite snapshot backend.
+DEFAULT_STATE_BACKEND = STATE_BACKEND_FILE
+DEFAULT_STATE_DATABASE_PATH = "runtime/opamp_server_state.sqlite3"
 DEFAULT_STATE_FILE_PREFIX = "runtime/opamp_server_state"  # Default snapshot file prefix.
 DEFAULT_STATE_RETENTION_COUNT = 5  # Default retained snapshot count.
 DEFAULT_STATE_FLUSH_MODE = "graceful_shutdown"  # Default persistence flush mode.
@@ -146,12 +154,14 @@ class ProviderStatePersistenceConfig:
     """Describe how provider runtime state snapshots are stored and retained.
 
     Attributes:
-        enabled: Whether runtime state snapshots are written to disk.
+        enabled: Whether runtime state snapshots are written to durable storage.
         state_file_prefix: Path prefix used to construct snapshot filenames.
         retention_count: Maximum number of completed snapshots to retain.
         flush_mode: Strategy that determines when pending state is flushed.
         autosave_interval_seconds_since_change: Minimum changed-state age, in seconds,
             before the autosave process writes a snapshot.
+        backend: ``file`` for JSON snapshots or ``database`` for SQLite.
+        database_path: SQLite database location when ``backend`` is ``database``.
     """
 
     enabled: bool = DEFAULT_STATE_PERSISTENCE_ENABLED
@@ -159,6 +169,8 @@ class ProviderStatePersistenceConfig:
     retention_count: int = DEFAULT_STATE_RETENTION_COUNT
     flush_mode: str = DEFAULT_STATE_FLUSH_MODE
     autosave_interval_seconds_since_change: int = DEFAULT_STATE_AUTOSAVE_INTERVAL
+    backend: str = DEFAULT_STATE_BACKEND
+    database_path: str = DEFAULT_STATE_DATABASE_PATH
 
 
 @dataclass(frozen=True)
@@ -523,6 +535,7 @@ def _validate_state_persistence_directory(
 
 def _load_state_persistence_config(
     provider_raw: dict[str, Any],
+    config_path: pathlib.Path | None = None,
 ) -> ProviderStatePersistenceConfig:
     """Load provider state-persistence settings and verify their storage directory.
 
@@ -531,6 +544,7 @@ def _load_state_persistence_config(
 
     Parameters:
         provider_raw: Provider section from the shared OpAMP configuration object.
+        config_path: Config file whose directory anchors relative SQLite paths.
 
     Returns:
         Normalized persistence settings, possibly with ``enabled`` forced to ``False`` when
@@ -542,13 +556,27 @@ def _load_state_persistence_config(
     """
     raw = provider_raw.get(CFG_STATE_PERSISTENCE)
     if raw is None:
-        return ProviderStatePersistenceConfig()
+        raw = {}
     if not isinstance(raw, dict):
         raise ValueError(f"{CFG_PROVIDER}.{CFG_STATE_PERSISTENCE} must be an object")
     enabled = _as_bool(
         raw.get(CFG_STATE_PERSISTENCE_ENABLED),
         DEFAULT_STATE_PERSISTENCE_ENABLED,
     )
+    backend = str(
+        os.getenv(ENV_STATE_BACKEND) or raw.get(CFG_STATE_BACKEND) or DEFAULT_STATE_BACKEND
+    ).strip().lower()
+    if backend not in {STATE_BACKEND_FILE, STATE_BACKEND_DATABASE}:
+        raise ValueError(f"unsupported state persistence backend: {backend}")
+    database_path = pathlib.Path(
+        str(
+            os.getenv(ENV_STATE_DATABASE_PATH)
+            or raw.get(CFG_STATE_DATABASE_PATH)
+            or DEFAULT_STATE_DATABASE_PATH
+        )
+    ).expanduser()
+    if not database_path.is_absolute():
+        database_path = (config_path or _config_path()).resolve().parent / database_path
     state_file_prefix = str(
         raw.get(CFG_STATE_FILE_PREFIX, DEFAULT_STATE_FILE_PREFIX) or DEFAULT_STATE_FILE_PREFIX
     ).strip()
@@ -567,6 +595,8 @@ def _load_state_persistence_config(
         flush_mode = DEFAULT_STATE_FLUSH_MODE
     config = ProviderStatePersistenceConfig(
         enabled=enabled,
+        backend=backend,
+        database_path=str(database_path),
         state_file_prefix=state_file_prefix,
         retention_count=retention_count,
         flush_mode=flush_mode,
@@ -575,7 +605,10 @@ def _load_state_persistence_config(
     if not config.enabled:
         return config
     valid, reason = _validate_state_persistence_directory(
-        state_file_prefix=config.state_file_prefix
+        state_file_prefix=(
+            config.database_path if config.backend == STATE_BACKEND_DATABASE
+            else config.state_file_prefix
+        )
     )
     if valid:
         return config
@@ -585,6 +618,8 @@ def _load_state_persistence_config(
     )
     return ProviderStatePersistenceConfig(
         enabled=False,
+        backend=config.backend,
+        database_path=config.database_path,
         state_file_prefix=config.state_file_prefix,
         retention_count=config.retention_count,
         flush_mode=config.flush_mode,
@@ -710,7 +745,7 @@ def load_config() -> ProviderConfig:
     provider_raw = raw.get(CFG_PROVIDER, {})
     observability = load_observability_config_from_payload(raw)
     tls_config = _load_provider_tls_config(provider_raw)
-    state_persistence_config = _load_state_persistence_config(provider_raw)
+    state_persistence_config = _load_state_persistence_config(provider_raw, config_path)
     metrics_config = _load_metrics_config(provider_raw)
     delayed = int(provider_raw.get(CFG_DELAYED_COMMS_SECONDS, DEFAULT_DELAYED_COMMS_SECONDS))
     significant = int(
@@ -844,7 +879,7 @@ def load_config_with_overrides(
     provider_raw = base_raw.get(CFG_PROVIDER, {})
     observability = load_observability_config_from_payload(base_raw)
     tls_config = _load_provider_tls_config(provider_raw)
-    state_persistence_config = _load_state_persistence_config(provider_raw)
+    state_persistence_config = _load_state_persistence_config(provider_raw, selected_config_path)
     metrics_config = _load_metrics_config(provider_raw)
     delayed = int(provider_raw.get(CFG_DELAYED_COMMS_SECONDS, DEFAULT_DELAYED_COMMS_SECONDS))
     significant = int(
@@ -1022,15 +1057,7 @@ def update_comms_thresholds(
     )
     persistence = CONFIG.state_persistence
     if state_persistence_enabled is not None:
-        persistence = ProviderStatePersistenceConfig(
-            enabled=bool(state_persistence_enabled),
-            state_file_prefix=persistence.state_file_prefix,
-            retention_count=persistence.retention_count,
-            flush_mode=persistence.flush_mode,
-            autosave_interval_seconds_since_change=(
-                persistence.autosave_interval_seconds_since_change
-            ),
-        )
+        persistence = replace(persistence, enabled=bool(state_persistence_enabled))
     if state_save_folder is not None:
         folder = str(state_save_folder).strip()
         if not folder:
@@ -1043,39 +1070,17 @@ def update_comms_thresholds(
         )
         if not valid:
             raise ValueError(reason)
-        persistence = ProviderStatePersistenceConfig(
-            enabled=persistence.enabled,
-            state_file_prefix=proposed_prefix,
-            retention_count=persistence.retention_count,
-            flush_mode=persistence.flush_mode,
-            autosave_interval_seconds_since_change=(
-                persistence.autosave_interval_seconds_since_change
-            ),
-        )
+        persistence = replace(persistence, state_file_prefix=proposed_prefix)
     if autosave_interval_seconds_since_change is not None:
         interval = int(autosave_interval_seconds_since_change)
         if interval <= 0:
             raise ValueError("autosave_interval_seconds_since_change must be positive")
-        persistence = ProviderStatePersistenceConfig(
-            enabled=persistence.enabled,
-            state_file_prefix=persistence.state_file_prefix,
-            retention_count=persistence.retention_count,
-            flush_mode=persistence.flush_mode,
-            autosave_interval_seconds_since_change=interval,
-        )
+        persistence = replace(persistence, autosave_interval_seconds_since_change=interval)
     if retention_count is not None:
         keep = int(retention_count)
         if keep <= 0:
             raise ValueError("retention_count must be positive")
-        persistence = ProviderStatePersistenceConfig(
-            enabled=persistence.enabled,
-            state_file_prefix=persistence.state_file_prefix,
-            retention_count=keep,
-            flush_mode=persistence.flush_mode,
-            autosave_interval_seconds_since_change=(
-                persistence.autosave_interval_seconds_since_change
-            ),
-        )
+        persistence = replace(persistence, retention_count=keep)
     config = ProviderConfig(
         delayed_comms_seconds=delayed,
         significant_comms_seconds=significant,
@@ -1205,8 +1210,18 @@ def persist_provider_config(
             effective.metrics.graph_history_minutes
         ),
     }
+    database_path = pathlib.Path(effective.state_persistence.database_path)
+    if database_path.is_absolute():
+        try:
+            persisted_database_path = str(database_path.relative_to(resolved_path.parent))
+        except ValueError:
+            persisted_database_path = str(database_path)
+    else:
+        persisted_database_path = str(database_path)
     provider_raw[CFG_STATE_PERSISTENCE] = {
         CFG_STATE_PERSISTENCE_ENABLED: bool(effective.state_persistence.enabled),
+        CFG_STATE_BACKEND: str(effective.state_persistence.backend),
+        CFG_STATE_DATABASE_PATH: persisted_database_path,
         CFG_STATE_FILE_PREFIX: str(effective.state_persistence.state_file_prefix),
         CFG_STATE_RETENTION_COUNT: int(effective.state_persistence.retention_count),
         CFG_STATE_FLUSH_MODE: str(effective.state_persistence.flush_mode),

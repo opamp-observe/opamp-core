@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OpAMP Provider Management API",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "HTTP API for provider state, agent management, commands, remote configuration, settings, metrics, and tool discovery. This document excludes the OpAMP wire-protocol transport at /v1/opamp, MCP transport routes, browser assets, and APIs owned by optional embedded services. Requests use the server's configured origin. Non-OpAMP bearer authorization is deployment controlled by provider.ui-use-authorization; when enabled, send Authorization: Bearer <token>. API contract version follows SemVer independently of the provider package version.",
     "license": {
       "name": "Apache-2.0",
@@ -1349,16 +1349,16 @@
           },
           "state_save_folder": {
             "type": "string",
-            "description": "Provider host directory for snapshots."
+            "description": "Provider host directory for JSON snapshots; used by the file backend."
           },
           "retention_count": {
             "type": "integer",
-            "description": "Maximum snapshot files retained.",
+            "description": "Maximum snapshots retained by the selected backend.",
             "minimum": 1
           },
           "state_snapshot_file_count": {
             "type": "integer",
-            "description": "Current snapshot file count.",
+            "description": "Current snapshot count for the selected backend.",
             "minimum": 0
           },
           "autosave_interval_seconds_since_change": {
@@ -1451,7 +1451,7 @@
           },
           "state_save_folder": {
             "type": "string",
-            "description": "Non-empty provider-host snapshot directory."
+            "description": "Non-empty provider-host JSON snapshot directory for the file backend."
           },
           "retention_count": {
             "type": "integer",
@@ -1536,7 +1536,7 @@
           },
           "snapshot_path": {
             "type": "string",
-            "description": "Provider-host snapshot path.",
+            "description": "Provider-host JSON snapshot path or SQLite snapshot ID (sqlite:<id>).",
             "nullable": true
           },
           "saved_at_utc": {
@@ -3913,7 +3913,7 @@
       "post": {
         "operationId": "saveProviderState",
         "summary": "Save provider snapshot",
-        "description": "Write a provider state snapshot immediately when persistence is enabled.",
+        "description": "Write a provider state snapshot immediately when persistence is enabled. The configured file or database backend determines the snapshot_path value.",
         "tags": [
           "Settings"
         ],

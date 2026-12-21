@@ -226,6 +226,12 @@ Example `opamp.json`:
   Runtime state snapshot persistence configuration.
   - `provider.state_persistence.enabled` (boolean, optional, default `false`)
     Enables persistent runtime snapshots when `true`.
+  - `provider.state_persistence.backend` (string, optional, default `"file"`)
+    Selects `file` for JSON snapshots or `database` for SQLite snapshots. The
+    `OPAMP_PROVIDER_STATE_BACKEND` environment variable overrides this setting.
+  - `provider.state_persistence.database_path` (string, optional, default `"runtime/opamp_server_state.sqlite3"`)
+    SQLite file location for the `database` backend. Relative paths resolve from
+    the config file directory. `OPAMP_PROVIDER_STATE_DATABASE_PATH` overrides it.
   - `provider.state_persistence.state_file_prefix` (string, optional, default `"runtime/opamp_server_state"`)
     Prefix used for timestamped snapshot files (`<prefix>.<YYYYMMDDTHHMMSSZ>.json`).
     The parent folder is created automatically when a snapshot is saved (for example,
@@ -266,12 +272,17 @@ Related API endpoints:
 ## State Persistence and Restore
 
 When `provider.state_persistence.enabled=true`, provider can write and restore runtime snapshots.
+The proposed layout for a future key value backend is documented in the
+[provider state key value schema](../docs/provider_state_key_value_schema.md).
 
-- Snapshot naming: `<state_file_prefix>.<YYYYMMDDTHHMMSSZ>.json` (UTC suffix).
-- Snapshot retention: newest `retention_count` files are retained (default `5`).
+- File snapshot naming: `<state_file_prefix>.<YYYYMMDDTHHMMSSZ>.json` (UTC suffix).
+- Database snapshots live in one SQLite file and use IDs such as `sqlite:1`.
+- Snapshot retention: newest `retention_count` snapshots are retained (default `5`).
 - Blocked-agent snapshot payload is allowlisted to `instance_uid`, `ip`, and `blocked_at`.
 - On restore, unknown persisted attributes are ignored; missing attributes are initialized with compatibility defaults and restore can queue a force-resync request for incomplete restored clients with valid UIDs.
 - Global Settings -> Server Settings includes a `Save State Now` button for manual snapshot writes.
+- The Global Settings state folder controls the JSON file backend; configure the
+  SQLite location with `database_path` in the OpAMP config or its environment override.
 
 Restore CLI usage:
 
@@ -279,7 +290,8 @@ Restore CLI usage:
 opamp-provider --config-path ./config/opamp.json --restore
 ```
 
-Restores from the latest snapshot matching `state_file_prefix`.
+Restores the latest snapshot from the selected backend. For the database backend,
+pass a `sqlite:<id>` value to restore a specific snapshot.
 
 ```bash
 opamp-provider --config-path ./config/opamp.json --restore ./runtime/opamp_server_state.20260409T103000Z.json
