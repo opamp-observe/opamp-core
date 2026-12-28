@@ -166,7 +166,7 @@ Custom capability handlers are documented here:
 
 That guide includes:
 
-1. built-in handlers (`ChatOpsCommand`, `ShutdownCommand`); additional handlers come from installed entry points
+1. bundled handlers (`ChatOpsCommand`, `ShutdownCommand`) and external handlers are registered through `opamp_consumer.custom_handlers` entry points
 2. runtime discovery and execution flow
 3. implementation and deployment checklist for adding a new handler
 

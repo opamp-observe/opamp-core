@@ -118,6 +118,9 @@ def _discover_handler_classes(
                 continue
             if member_class is CustomMessageHandlerInterface:
                 continue
+            # Entry-point handlers must not also claim the same capability via the folder.
+            if getattr(member_class, "entry_point_managed", False):
+                continue
             classes.append(member_class)
     return classes
 

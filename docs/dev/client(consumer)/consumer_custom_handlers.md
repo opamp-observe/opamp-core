@@ -49,7 +49,7 @@ When disabled, handler discovery is skipped and custom capability handling is no
 
 ## How discovery works
 
-`build_factory_lookup(...)` scans the handler folder for `.py` files, imports classes that inherit `CustomMessageHandlerInterface`, and creates an FQDN -> class map.
+`build_factory_lookup(...)` loads installed `opamp_consumer.custom_handlers` entry points and scans the handler folder for additional `.py` files. Both sources contribute classes that inherit `CustomMessageHandlerInterface` to an FQDN -> class map. Bundled ChatOps and shutdown handlers are registered by entry point and skipped during folder scanning to prevent duplicate capabilities.
 
 Default folder per client implementation:
 
@@ -57,7 +57,7 @@ Default folder per client implementation:
 - Fluentd client: `consumer/src/opamp_consumer/custom_handlers`
 - Simulator client: `consumer/src/opamp_consumer/custom_handlers`
 
-Folder selection is provided by `get_custom_handler_folder()` in each concrete client. The registry also loads classes from installed `opamp_consumer.custom_handlers` entry points.
+Folder selection is provided by `get_custom_handler_folder()` in each concrete client.
 
 ## Handler lifecycle
 
@@ -76,7 +76,7 @@ Folder selection is provided by `get_custom_handler_folder()` in each concrete c
 
 ## 1. Create a handler file
 
-For an independent extension, add a module in its consumer distribution and expose it in the `opamp_consumer.custom_handlers` entry point group. The [null extension template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md) shows the package layout. Core-owned handlers remain in `consumer/src/opamp_consumer/custom_handlers/`.
+For an independent extension, add a module in its consumer distribution and expose it in the `opamp_consumer.custom_handlers` entry point group. The [null extension template](https://github.com/opamp-observe/opamp-custom-command-null/blob/main/docs/template.md) shows the package layout. Core-owned handlers use the same entry-point group from `consumer/pyproject.toml`.
 
 Subclass `CustomMessageHandlerInterface` and implement:
 
@@ -148,7 +148,7 @@ Handler discovery occurs at startup, so restart the consumer process after addin
 
 ## Deployment checklist
 
-1. Add handler module in `custom_handlers` folder.
+1. Add a handler module and register its class in the `opamp_consumer.custom_handlers` entry-point group.
 2. Confirm provider emits matching capability FQDN.
 3. Set `allow_custom_capabilities=true`.
 4. Restart consumer.

@@ -57,6 +57,10 @@ dev = [
 [project.scripts]
 opamp-provider = "opamp_provider.server:main"
 
+[project.entry-points."opamp_provider.custom_commands"]
+chatopcommand = "opamp_provider.builtin_custom_commands:create_chatops_command"
+shutdownagent = "opamp_provider.builtin_custom_commands:create_shutdown_command"
+
 [project.urls]
 Repository = "https://github.com/opamp-observe/opamp-core"
 Homepage = "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html"

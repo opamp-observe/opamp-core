@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from opamp_provider.command_interface import (
     CommandObjectInterface,
@@ -34,16 +34,19 @@ ENCODING_UTF8 = "utf-8"  # Text encoding used for serialized custom payload byte
 
 def _utc_now() -> datetime:
     """Return the current UTC timestamp."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class CommandShutdownAgent(CommandObjectInterface, CommandParameterSchemaInterface):
     """Concrete custom command object for shutdown-agent operations.
 
     Attributes:
+        entry_point_managed: Exclude this bundled command from module scanning.
         _command_time: UTC timestamp captured when the command object is created.
         _key_values: Mutable command payload dictionary used for CustomMessage output.
     """
+
+    entry_point_managed = True  # Entry-point registration replaces module scanning.
 
     def __init__(
         self,

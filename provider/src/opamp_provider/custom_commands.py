@@ -87,11 +87,32 @@ class CustomCommandABC(ABC):
 
 
 class LegacyCustomCommandAdapter(CustomCommandABC):
-    """Expose an existing CommandObjectInterface through the new command contract."""
+    """Expose an existing CommandObjectInterface through the new command contract.
 
-    def __init__(self, command_type: type[CommandObjectInterface]) -> None:
-        """Keep the legacy type so each request receives a fresh command object."""
+    Attributes:
+        _command_type: Legacy command type used to build each request.
+        preserve_legacy_pair_routing: Keep historic pair request handling for bundled commands.
+    """
+
+    def __init__(
+        self,
+        command_type: type[CommandObjectInterface],
+        *,
+        preserve_legacy_pair_routing: bool = False,
+    ) -> None:
+        """Keep the command type and its historic pair request behavior.
+
+        Args:
+            command_type: Legacy command class used to build wire messages.
+            preserve_legacy_pair_routing: Keep the pair route's queue format and validation.
+        """
         self._command_type = command_type
+        self.preserve_legacy_pair_routing = preserve_legacy_pair_routing
+
+    @property
+    def command_type(self) -> type[CommandObjectInterface]:
+        """Return the wrapped type for compatibility with legacy command factories."""
+        return self._command_type
 
     @property
     def command_id(self) -> str:
