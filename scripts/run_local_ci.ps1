@@ -17,7 +17,7 @@ param(
     [string]$ReviewedSha,
     [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')]
     [string]$SourceRepository = 'opamp-observe/opamp-core',
-    [ValidateSet('all', 'regression-pack', 'syntax')]
+    [ValidateSet('all', 'regression-pack', 'network-security', 'syntax')]
     [string]$TestSuite = 'all',
     [ValidatePattern('^[a-z0-9][a-z0-9-]*$')]
     [string]$RegressionTestId

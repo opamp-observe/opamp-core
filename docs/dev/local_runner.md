@@ -16,20 +16,21 @@ limitations under the License.
 
 The local Docker runner is registered only to the private
 [`opamp-observe/opamp-private-ci`](https://github.com/opamp-observe/opamp-private-ci)
-repository. Its allowlist currently contains only `opamp-observe/opamp-core`.
+repository. Its allowlist contains reviewed `opamp-observe` source repositories;
+the private workflow's `allowed_repositories.txt` is the source of truth.
 Ordinary push and pull request workflows in this public repository continue to
 use GitHub-hosted runners. A reviewed commit can be built manually on the local
 runner without granting public workflows access to the machine.
 
 1. Review the exact commit, then obtain its full 40-character SHA. The commit
-   must already be available in `opamp-observe/opamp-core` on GitHub.
+   must already be available in the selected allowlisted repository on GitHub.
 2. Start the runner from the separate `D:\dev\opamp-runner` bundle:
    `D:\dev\opamp-runner\scripts\runner.cmd start`.
 3. Dispatch from this repository:
    `.\scripts\run_local_ci.cmd -ReviewedSha <full-commit-sha> -TestSuite all`.
 4. Inspect the run in the private CI repository's Actions tab. The hosted
    validation job checks the allowlist and SHA; the local job verifies checkout
-   and runs the configured unit, end-to-end, security, and dependency tests.
+   and runs the selected suite.
    Reports are uploaded even when a test fails. To retrieve them, run
    `.\scripts\get_local_ci_artifacts.cmd -RunId <run-id>`; the default output
    directory is `dist/local-ci-artifacts/<run-id>`.
@@ -38,7 +39,11 @@ runner without granting public workflows access to the machine.
 
 Use `-TestSuite regression-pack` to run the 16 container scenarios alone,
 optionally with `-RegressionTestId <scenario-id>`. Use `-TestSuite syntax` for
-a quick source check. The local runner bundle's
+a quick source check. Use `-SourceRepository opamp-observe/opamp-custom-command-network-security`
+with `-TestSuite network-security` for the private network security repository.
+Other allowed repositories can use `-TestSuite syntax`. The private
+`universal-agent-install` checkout also needs a `SOURCE_READ_TOKEN` secret
+with read access to that repository. The local runner bundle's
 `docs/runner_capabilities.md` describes the available runner types, reports,
 and limits. It also documents enrollment of further public source
 repositories and the limits of runner fallback. Keep CI workflow edits in the

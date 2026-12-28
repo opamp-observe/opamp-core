@@ -41,6 +41,15 @@ try {
     }
 
     $global:mockCalls = @()
+    $networkRepository = 'opamp-observe/opamp-custom-command-network-security'
+    & $scriptPath -ReviewedSha $reviewedSha -SourceRepository $networkRepository -TestSuite network-security | Out-Null
+    if ($global:mockCalls[0][1] -ne "repos/$networkRepository/commits/$reviewedSha" -or
+        $global:mockCalls[1] -notcontains "source_repository=$networkRepository" -or
+        $global:mockCalls[1] -notcontains 'test_suite=network-security') {
+        throw 'The network security repository and suite were not dispatched together.'
+    }
+
+    $global:mockCalls = @()
     & $scriptPath -ReviewedSha $reviewedSha -TestSuite regression-pack -RegressionTestId st001 | Out-Null
     if ($global:mockCalls[1] -notcontains 'test_suite=regression-pack' -or
         $global:mockCalls[1] -notcontains 'regression_test_id=st001') {
