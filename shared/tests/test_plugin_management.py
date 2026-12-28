@@ -193,7 +193,7 @@ def test_unregister_rejects_untracked_source(tmp_path: Path, monkeypatch) -> Non
     ("source", "message"),
     [
         ("https://example.org/plugin.zip", "must point to a wheel"),
-        ("https://user:pass@example.org/plugin.whl", "must not contain credentials"),
+        ("https://user:pass@example.org/plugin.whl", "must not contain credentials"),  # pragma: allowlist secret
         ("ftp://example.org/plugin.whl", "local path or HTTP"),
         ("missing.whl", "packaged folder or wheel"),
     ],

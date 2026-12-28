@@ -39,13 +39,25 @@ REQUIRED_SECURITY_DEPENDENCIES = {
     "semgrep>=1.185.0",
 }
 REQUIRED_CI_DEPENDENCIES = {
-    "opamp-suite[all]==0.8.0",
-    "opamp-broker==0.8.0",
-    "opamp-cli==0.8.0",
-    "opamp-consumer-sim==0.8.0",
-    "opamp-mcp-config==0.8.0",
+    "opamp-suite[all]==0.9.0",
+    "opamp-broker==0.9.0",
+    "opamp-cli==0.9.0",
+    "opamp-consumer-sim==0.9.0",
+    "opamp-mcp-config==0.9.0",
     "pytest-asyncio>=0.23",
 }
+LOCAL_DEPENDENCY_PINS = (
+    ("cli/pyproject.toml", "dev", "config-service/pyproject.toml", "config-service"),
+    ("catalog-service/pyproject.toml", "dev", "config-service/pyproject.toml", "config-service"),
+    ("dev-tools/pyproject.toml", "ci", "opamp-suite/pyproject.toml", "opamp-suite[all]"),
+    ("dev-tools/pyproject.toml", "ci", "agent_broker/pyproject.toml", "opamp-broker"),
+    ("dev-tools/pyproject.toml", "ci", "cli/pyproject.toml", "opamp-cli"),
+    ("dev-tools/pyproject.toml", "ci", "consumer-sim/pyproject.toml", "opamp-consumer-sim"),
+    ("dev-tools/pyproject.toml", "ci", "mcp/pyproject.toml", "opamp-mcp-config"),
+)
+PROJECT_KEY = "project"
+PROJECT_VERSION_KEY = "version"
+PROJECT_OPTIONAL_DEPENDENCIES_KEY = "optional-dependencies"
 SECURITY_TOOLING_PROJECT_PATH = "dev-tools/pyproject.toml"
 EXPECTED_REPOSITORY_URL = "https://github.com/opamp-observe/opamp-core"
 CATALOG_PROJECT_PATH = "catalog-service/pyproject.toml"
@@ -140,6 +152,21 @@ def test_developer_tools_declares_local_ci_components() -> None:
     assert "opamp-cli" in source_names
     assert "opamp-consumer-sim" in source_names
     assert "opamp-mcp-config" in source_names
+
+
+def test_local_dependency_pins_follow_component_versions() -> None:
+    """Prevent local extras from pinning versions older than their source components."""
+    for dependent_path, extra_name, dependency_path, distribution_name in LOCAL_DEPENDENCY_PINS:
+        with (REPOSITORY_ROOT / dependent_path).open("rb") as dependent_handle:
+            dependent_project = tomllib.load(dependent_handle)
+        with (REPOSITORY_ROOT / dependency_path).open("rb") as dependency_handle:
+            dependency_project = tomllib.load(dependency_handle)
+        dependency_version = dependency_project[PROJECT_KEY][PROJECT_VERSION_KEY]
+        expected_requirement = f"{distribution_name}=={dependency_version}"
+        declared_requirements = dependent_project[PROJECT_KEY][PROJECT_OPTIONAL_DEPENDENCIES_KEY][
+            extra_name
+        ]
+        assert expected_requirement in declared_requirements, dependent_path
 
 
 def test_catalog_service_packages_all_browser_assets() -> None:
