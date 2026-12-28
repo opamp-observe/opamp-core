@@ -59,8 +59,16 @@ ERROR_MESSAGE_KEY = "err_msg"
 
 
 class ChatOpsCommand(CustomMessageHandlerInterface):
-    """Forward custom commands to local ChatOps and report failed requests."""
+    """Forward custom commands to local ChatOps and report failed requests.
 
+    Attributes:
+        entry_point_managed: Exclude this bundled handler from folder scanning.
+        supports_response: Permit failure responses when consumer configuration allows them.
+        _data: Consumer runtime data used to select the local ChatOps port.
+        _payload_data: Parsed command data used to build the local HTTP request.
+    """
+
+    entry_point_managed = True  # Entry-point registration replaces folder scanning.
     supports_response = True  # Report failed local ChatOps requests to the provider.
 
     def __init__(self) -> None:

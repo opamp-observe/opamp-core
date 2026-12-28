@@ -364,6 +364,10 @@ Separately installed custom commands register a factory or zero-argument class i
 `build_message(agent_id, request)` produces a `CustomMessage`, and the optional
 `handle_result(agent_id, message)` receives authenticated results. The provider
 publishes installed capabilities and metadata alongside built-in commands.
+The bundled ChatOps and shutdown commands use this same entry-point group through
+factories in `builtin_custom_commands.py`. Their legacy pair requests continue to
+use the existing queue record and wire format; identifier-based requests use the
+installed-command validation path.
 An extension may override the optional `version` property to display a command
 specific version in Global Settings. Otherwise the Version tab uses its Python
 distribution version when unambiguous, then the core provider package version.

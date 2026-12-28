@@ -14,12 +14,16 @@
 
 from __future__ import annotations
 
+import json
 import logging
+from importlib import metadata
 
 import pytest
 
+from opamp_provider import commands as provider_commands
 from opamp_provider import custom_commands
 from opamp_provider.command_implementations.command_chatops import ChatOpCommand
+from opamp_provider.command_implementations.command_shutdown_agent import CommandShutdownAgent
 from opamp_provider.command_queue import QueueCommandRequestError, queue_command_from_payload
 from opamp_provider.custom_commands import (
     CustomCommandABC,
@@ -32,6 +36,74 @@ from opamp_provider.state import ClientStore
 
 CAPABILITY = "org.example.scan"
 COMMAND_ID = "sample-installed-command"
+BUNDLED_CHATOPS_ID = "chatopcommand"
+BUNDLED_SHUTDOWN_ID = "shutdownagent"
+CHATOPS_TAG_KEY = "tag"
+
+
+def test_bundled_commands_register_only_through_entry_points() -> None:
+    """Discover both bundled commands through distribution metadata without scan duplicates."""
+    entry_points = {
+        entry_point.name: entry_point
+        for entry_point in metadata.entry_points().select(group=custom_commands.ENTRY_POINT_GROUP)
+    }
+    expected_types = {
+        "chatopcommand": ChatOpCommand,
+        "shutdownagent": CommandShutdownAgent,
+    }
+    for identifier, command_type in expected_types.items():
+        command = entry_points[identifier].load()()
+        assert isinstance(command, LegacyCustomCommandAdapter)
+        assert command.command_id == identifier
+        assert command.command_type is command_type
+        assert command.preserve_legacy_pair_routing is True
+        assert ("custom", identifier) not in provider_commands._COMMAND_REGISTRY
+
+
+@pytest.mark.parametrize(
+    ("identifier", "parameters", "expected_capability", "expected_type"),
+    [
+        (
+            BUNDLED_CHATOPS_ID,
+            {CHATOPS_TAG_KEY: "health"},
+            "org.mp3monster.opamp_provider.chatopcommand",
+            "request",
+        ),
+        (
+            BUNDLED_SHUTDOWN_ID,
+            {},
+            "org.mp3monster.opamp_provider.command_shutdown_agent",
+            "Shutdown Agent",
+        ),
+    ],
+)
+def test_bundled_command_identifiers_queue_entry_point_messages(
+    identifier: str,
+    parameters: dict[str, str],
+    expected_capability: str,
+    expected_type: str,
+) -> None:
+    """Queue both bundled commands through the installed identifier request path."""
+    client_uid = b"bundled-agent"
+    client_id = client_uid.hex()
+    store = ClientStore()
+    advertisement = opamp_pb2.AgentToServer(instance_uid=client_uid)
+    advertisement.custom_capabilities.capabilities.append(expected_capability)
+    store.upsert_from_agent_msg(advertisement)
+
+    record = queue_command_from_payload(
+        client_id=client_id,
+        payload={"command_id": identifier, "parameters": parameters},
+        store=store,
+        max_events=10,
+        command_builders={},
+        logger=logging.getLogger(__name__),
+    )
+    values = {pair["key"]: pair["value"] for pair in record.key_value_pairs}
+    message = queued_message(values)
+    assert message.capability == expected_capability
+    assert message.type == expected_type
+    assert json.loads(message.data).items() >= parameters.items()
 
 
 def test_legacy_adapter_preserves_user_parameter_schema() -> None:

@@ -22,7 +22,7 @@ from typing import Any
 from opamp_provider import custom_commands
 from opamp_provider.command_record import CommandRecord
 from opamp_provider.commands import command_object_factory
-from opamp_provider.custom_commands import COMMAND_ID_KEY
+from opamp_provider.custom_commands import COMMAND_ID_KEY, LegacyCustomCommandAdapter
 from opamp_provider.state import ClientStore
 
 CLASSIFIER_COMMAND = "command"
@@ -139,11 +139,14 @@ def queue_command_from_payload(
         logger=logger,
     )
 
-    # The generic UI sends pairs. An installed command still owns validation
-    # and wire encoding, exactly as it does for identifier-based API requests.
+    # The generic UI sends pairs. Installed commands own validation and wire
+    # encoding, except bundled adapters preserving historic pair requests.
     if classifier in {CLASSIFIER_CUSTOM, CLASSIFIER_CUSTOM_COMMAND}:
         installed = custom_commands.installed_commands().get(routing_action)
-        if installed is not None:
+        if installed is not None and not (
+            isinstance(installed, LegacyCustomCommandAdapter)
+            and installed.preserve_legacy_pair_routing
+        ):
             supplied_capability = values.get("capability", "").strip()
             if supplied_capability and supplied_capability != installed.capability:
                 raise QueueCommandRequestError(
