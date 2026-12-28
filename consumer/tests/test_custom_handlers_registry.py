@@ -13,13 +13,22 @@
 
 import logging
 
+import pytest
+
 from opamp_consumer.config import ConsumerConfig
 from opamp_consumer.config_metadata import ConfigMetadata
 from opamp_consumer.custom_handlers import create_handler, discover_handlers
+from opamp_consumer.custom_handlers import registry as handler_registry
 from opamp_consumer.exceptions import CommandException
 from opamp_consumer.fluentbit.client import OpAMPClientData
 from opamp_consumer.opamp_client_interface import OpAMPClientInterface
 from opamp_consumer.proto import opamp_pb2
+
+
+@pytest.fixture(autouse=True)
+def isolate_folder_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep folder-discovery tests independent of installed entry points."""
+    monkeypatch.setattr(handler_registry, "_installed_handler_classes", lambda: [])
 
 
 def _make_client_data() -> OpAMPClientData:

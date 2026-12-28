@@ -17,11 +17,8 @@ from opamp_consumer.custom_handlers.handler_interface import (
     CustomMessageHandlerInterface,
 )
 
-# Design intent: concrete handlers are discovered dynamically from this package
-# directory by `registry.build_factory_lookup(...)`. We intentionally do not
-# re-export concrete handler classes here so imports do not imply static wiring.
-# from opamp_consumer.custom_handlers.chatops_command import ChatOpsCommand
-# from opamp_consumer.custom_handlers.shutdowncommand import ShutdownCommand
+# Concrete bundled handlers are registered by package entry points. Additional
+# local handler modules remain available through registry folder discovery.
 from opamp_consumer.custom_handlers.registry import (
     build_factory_lookup,
     create_handler,

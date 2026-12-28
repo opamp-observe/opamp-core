@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OpAMP Provider Tool API",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "OpenAPI specification for /tool endpoints. Bearer authentication is optional at deployment time; when enabled, protected /tool paths may return 401/403. OtelAgent and OtelAgentsResponse schemas are injected at runtime from opamp_provider.tool_api_contract."
   },
   "components": {

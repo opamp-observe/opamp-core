@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import pathlib
 import ssl
 import tracemalloc
+from dataclasses import replace
 from datetime import UTC, datetime
 from http import HTTPStatus
 
@@ -87,8 +89,9 @@ from opamp_provider.opamp_protocol import (
 from opamp_provider.opamp_protocol import (
     provider_authorization_mode_to_auth_mode as protocol_provider_authorization_mode_to_auth_mode,
 )
+from opamp_provider.persistence import create_state_persistence
 from opamp_provider.proto import opamp_pb2
-from opamp_provider.state import STORE, ClientRecord
+from opamp_provider.state import STORE, ClientRecord, ClientStore
 from opamp_provider.state_persistence import (
     list_snapshot_files,
     prune_snapshot_files,
@@ -281,13 +284,58 @@ def _note_non_heartbeat_state_change_and_maybe_autosave() -> None:
 
 
 def _state_snapshot_file_count() -> int:
-    """Return count of snapshot files currently present for configured prefix."""
+    """Return the number of snapshots in the configured storage backend."""
     try:
-        prefix = provider_config.CONFIG.state_persistence.state_file_prefix
-        return len(list_snapshot_files(prefix))
+        persistence = provider_config.CONFIG.state_persistence
+        if persistence.backend == provider_config.STATE_BACKEND_FILE:
+            return len(list_snapshot_files(persistence.state_file_prefix))
+        return len(create_state_persistence(persistence).list_snapshots(config=persistence))
     except Exception as exc:
         logger.warning("failed counting state snapshot files", exc_info=exc)
         return 0
+
+
+def _save_state_snapshot_for_backend(
+    *,
+    store: ClientStore,
+    persistence: provider_config.ProviderStatePersistenceConfig,
+    reason: str,
+    logger: logging.Logger | None = None,
+    now: datetime | None = None,
+) -> pathlib.Path | str | None:
+    """Save ``store`` using the configured backend and report ``reason`` to ``logger``.
+
+    ``now`` permits deterministic checkpoint times. The JSON path keeps the
+    existing file writer seam used by provider integrations and tests.
+    """
+    if persistence.backend == provider_config.STATE_BACKEND_FILE:
+        return save_state_snapshot(
+            store=store, persistence=persistence, reason=reason, logger=logger, now=now
+        )
+    return create_state_persistence(persistence).save(
+        store=store, config=persistence, reason=reason, logger=logger, now=now
+    )
+
+
+def _prune_snapshots_for_backend(
+    *, state_file_prefix: str, retention_count: int, logger: logging.Logger | None = None
+) -> int:
+    """Apply ``retention_count`` to the current backend after a settings update.
+
+    ``state_file_prefix`` identifies JSON snapshots; ``logger`` reports file
+    pruning errors. SQLite uses its configured database path.
+    """
+    persistence = provider_config.CONFIG.state_persistence
+    if persistence.backend == provider_config.STATE_BACKEND_FILE:
+        return prune_snapshot_files(
+            state_file_prefix=state_file_prefix,
+            retention_count=retention_count,
+            logger=logger,
+        )
+    updated_persistence = replace(persistence, retention_count=retention_count)
+    return create_state_persistence(updated_persistence).prune(
+        config=updated_persistence, logger=logger
+    )
 
 
 async def _shutdown_after_response() -> None:
@@ -1250,8 +1298,8 @@ register_settings_routes(
     record_snapshot_status=_record_snapshot_status,
     coerce_bool_setting=_coerce_bool_setting,
     advertised_server_capabilities=_advertised_server_capabilities,
-    save_state_snapshot_func=lambda **kwargs: save_state_snapshot(**kwargs),
-    prune_snapshot_files_func=lambda **kwargs: prune_snapshot_files(**kwargs),
+    save_state_snapshot_func=_save_state_snapshot_for_backend,
+    prune_snapshot_files_func=_prune_snapshots_for_backend,
 )
 register_metrics_routes(
     app,

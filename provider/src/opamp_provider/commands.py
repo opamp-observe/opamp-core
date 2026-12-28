@@ -22,7 +22,7 @@ import pkgutil
 from opamp_provider.command_implementations.command_chatops import ChatOpCommand
 from opamp_provider.command_implementations.command_restart_agent import RestartAgent
 from opamp_provider.command_interface import CommandObjectInterface
-from opamp_provider.custom_commands import installed_commands
+from opamp_provider.custom_commands import LegacyCustomCommandAdapter, installed_commands
 
 _IMPLEMENTATIONS_PACKAGE = "opamp_provider.command_implementations"
 # Module discovery filter for command implementation files.
@@ -99,6 +99,9 @@ def _discover_command_classes() -> dict[CommandKey, CommandType]:
                 command_class
             ):
                 continue
+            # Installed commands use entry points so their capabilities appear once.
+            if getattr(command_class, "entry_point_managed", False):
+                continue
             command_instance = command_class()
             key_values = command_instance.get_key_value_dictionary()
             operation = str(key_values.get(_KEY_ACTION, "")).strip().lower()
@@ -117,8 +120,8 @@ def _discover_command_classes() -> dict[CommandKey, CommandType]:
                     command_class.__name__,
                 )
                 raise ValueError(
-                    "Duplicate command registration for classifier=%s operation=%s"
-                    % (key[0], key[1])
+                    f"Duplicate command registration for classifier={key[0]} "
+                    f"operation={key[1]}"
                 )
             discovered[key] = command_class
             _LOGGER.debug(
@@ -195,7 +198,7 @@ for key, command_class in _COMMAND_REGISTRY.items():
         existing = _CUSTOM_COMMAND_CLASS_BY_OPERATION.get(normalized_operation)
         if existing is not None and existing is not command_class:
             raise ValueError(
-                "Duplicate custom command operation mapping for operation=%s" % normalized_operation
+                f"Duplicate custom command operation mapping for operation={normalized_operation}"
             )
         _CUSTOM_COMMAND_CLASS_BY_OPERATION[normalized_operation] = command_class
     capability_fqdn = str(_COMMAND_FQDN_MAP.get(key, "")).strip()
@@ -203,7 +206,7 @@ for key, command_class in _COMMAND_REGISTRY.items():
         existing = _CUSTOM_COMMAND_CLASS_BY_CAPABILITY.get(capability_fqdn)
         if existing is not None and existing is not command_class:
             raise ValueError(
-                "Duplicate custom capability mapping for capability=%s" % capability_fqdn
+                f"Duplicate custom capability mapping for capability={capability_fqdn}"
             )
         _CUSTOM_COMMAND_CLASS_BY_CAPABILITY[capability_fqdn] = command_class
 
@@ -232,12 +235,29 @@ def _resolve_custom_command_class(
         by_capability = _CUSTOM_COMMAND_CLASS_BY_CAPABILITY.get(capability)
         if by_capability is not None:
             return by_capability
+        for installed_command in installed_commands().values():
+            if (
+                isinstance(installed_command, LegacyCustomCommandAdapter)
+                and installed_command.capability == capability
+            ):
+                return installed_command.command_type
     if operation:
         by_operation = _CUSTOM_COMMAND_CLASS_BY_OPERATION.get(operation)
         if by_operation is not None:
             return by_operation
+        installed_command = installed_commands().get(operation)
+        if isinstance(installed_command, LegacyCustomCommandAdapter):
+            return installed_command.command_type
     if action:
-        return _CUSTOM_COMMAND_CLASS_BY_OPERATION.get(action)
+        by_action = _CUSTOM_COMMAND_CLASS_BY_OPERATION.get(action)
+        if by_action is not None:
+            return by_action
+        installed_command = installed_commands().get(action)
+        return (
+            installed_command.command_type
+            if isinstance(installed_command, LegacyCustomCommandAdapter)
+            else None
+        )
     return None
 
 
@@ -392,16 +412,15 @@ def command_object_factory(
             action,
         )
         raise ValueError(
-            "Unsupported command object classifier=%s operation=%s capability=%s action=%s"
-            % (normalized_classifier, operation, capability, action)
+            "Unsupported command object "
+            f"classifier={normalized_classifier} operation={operation} "
+            f"capability={capability} action={action}"
         )
 
     _LOGGER.error(
         "unsupported command object classifier=%s", normalized_classifier
     )
-    raise ValueError(
-        "Unsupported command object classifier=%s" % normalized_classifier
-    )
+    raise ValueError(f"Unsupported command object classifier={normalized_classifier}")
 
 
 def get_command_metadata(

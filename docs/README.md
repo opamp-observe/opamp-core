@@ -39,6 +39,9 @@ For third-party dashboards and automation, use the versioned
 [provider OpenAPI specification](provider_openapi.json) and the
 [endpoint overview](endpoints.md).
 
+For the proposed provider state layout in a key value store, see the
+[provider state key value schema](provider_state_key_value_schema.md).
+
 ## Build and packaging overview
 
 The repository has two main packaging flows:

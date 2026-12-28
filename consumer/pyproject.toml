@@ -65,6 +65,10 @@ elastic_heartbeat = "opamp_consumer.elastic_heartbeat.client:main"
 simulator = "opamp_consumer.simulator.client:main"
 vector = "opamp_consumer.vector.client:main"
 
+[project.entry-points."opamp_consumer.custom_handlers"]
+chatopcommand = "opamp_consumer.custom_handlers.chatops_command:ChatOpsCommand"
+shutdownagent = "opamp_consumer.custom_handlers.shutdowncommand:ShutdownCommand"
+
 [project.urls]
 Repository = "https://github.com/opamp-observe/opamp-core"
 Homepage = "https://htmlpreview.github.io/?https://raw.githubusercontent.com/opamp-observe/opamp-core/main/github-landingpage/index.html"

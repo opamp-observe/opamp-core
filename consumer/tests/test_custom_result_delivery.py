@@ -18,9 +18,12 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from importlib import metadata
+from pathlib import Path
 
 import pytest
 
+from opamp_consumer.custom_handlers.chatops_command import ChatOpsCommand
 from opamp_consumer.custom_handlers.handler_interface import (
     COMMAND_EXECUTED_DTG_KEY,
     COMMAND_RECEIVED_KEY,
@@ -29,8 +32,9 @@ from opamp_consumer.custom_handlers.handler_interface import (
     RESULT_DATA_KEY,
     CustomMessageHandlerInterface,
 )
-from opamp_consumer.custom_handlers.registry import build_factory_lookup
+from opamp_consumer.custom_handlers.registry import _discover_handler_classes, build_factory_lookup
 from opamp_consumer.custom_handlers.result_queue import CustomResultQueue
+from opamp_consumer.custom_handlers.shutdowncommand import ShutdownCommand
 from opamp_consumer.exceptions import AgentException
 from opamp_consumer.fluentbit import client
 from opamp_consumer.proto import opamp_pb2
@@ -156,6 +160,23 @@ def test_installed_entry_point_is_discovered_without_source_folder(monkeypatch, 
     )
     lookup = build_factory_lookup(tmp_path / "absent", allow_custom_capabilities=True)
     assert lookup[CAPABILITY] is _ScanHandler
+
+
+def test_bundled_handlers_register_only_through_entry_points() -> None:
+    """Load bundled handlers from package metadata without folder duplicates."""
+    entry_points = {
+        entry_point.name: entry_point
+        for entry_point in metadata.entry_points().select(group="opamp_consumer.custom_handlers")
+    }
+    assert entry_points["chatopcommand"].load() is ChatOpsCommand
+    assert entry_points["shutdownagent"].load() is ShutdownCommand
+    handler_folder = Path(__file__).resolve().parents[1] / "src" / "opamp_consumer" / "custom_handlers"
+    scanned_classes = _discover_handler_classes(handler_folder)
+    assert ChatOpsCommand not in scanned_classes
+    assert ShutdownCommand not in scanned_classes
+    lookup = build_factory_lookup(handler_folder, allow_custom_capabilities=True)
+    assert lookup[ChatOpsCommand().get_fqdn()] is ChatOpsCommand
+    assert lookup[ShutdownCommand().get_fqdn()] is ShutdownCommand
 
 
 def test_duplicate_installed_handler_capability_is_rejected(monkeypatch, tmp_path) -> None:

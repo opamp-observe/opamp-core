@@ -29,7 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "config-service==0.8.0",
+  "config-service==0.9.0",
   "pylint>=3.0",
   "pytest>=8.0",
   "pytest-cov>=7.0.0",

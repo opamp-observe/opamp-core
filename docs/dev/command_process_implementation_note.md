@@ -11,16 +11,18 @@ This note describes how command intents are accepted by the Provider API, queued
 - In-memory queue model: `provider/src/opamp_provider/state.py`
 - Payload construction and dispatch: `provider/src/opamp_provider/app.py`
 - Command discovery/registry: `provider/src/opamp_provider/commands.py`
+- Installed custom-command registry: `provider/src/opamp_provider/custom_commands.py`
 - Command object contract: `provider/src/opamp_provider/command_interface.py`
 - Built-in command objects:
-  - `provider/src/opamp_provider/command_restart_agent.py`
+  - `provider/src/opamp_provider/command_implementations/command_restart_agent.py`
   - `provider/src/opamp_provider/command_implementations/command_chatops.py`
-  - `provider/src/opamp_provider/command_shutdown_agent.py`
+  - `provider/src/opamp_provider/command_implementations/command_shutdown_agent.py`
+- Bundled custom-command entry-point factories: `provider/src/opamp_provider/builtin_custom_commands.py`
 - UI trigger/selection (restart + custom command panel): `provider/src/opamp_provider/html/web_ui.html`
 
 ## API Contract
 
-The commands endpoint accepts an array of key/value pairs:
+The commands endpoint accepts a legacy array of key/value pairs:
 
 ```json
 [
@@ -28,6 +30,12 @@ The commands endpoint accepts an array of key/value pairs:
   { "key": "action", "value": "restart" }
 ]
 ```
+
+It also accepts an installed command request such as
+`{"command_id":"chatopcommand","parameters":{"tag":"health"}}` when the agent
+advertises the matching custom capability. Shutdown uses `shutdownagent` with an
+empty `parameters` object. Bundled legacy pair requests retain their existing
+queue format and behavior.
 
 Supported classifiers:
 
@@ -111,9 +119,8 @@ Dispatch happens in `app.py` via a mapping from `(classifier, action)` to builde
 Current mapping:
 
 - `("command", "restart")` -> `_build_restart_command(...)`
-- `("custom", "chatopcommand")` -> `_build_custom_command_payload(...)`
-- `("custom", "shutdownagent")` -> `_build_custom_command_payload(...)`
-- Installed custom commands use the same wildcard payload builder after entry point validation.
+- `("custom", "*")` -> `_build_custom_command_payload(...)`
+- ChatOps, shutdown, and externally installed custom commands share this builder. Legacy pair requests for ChatOps and shutdown preserve their existing queue and wire format.
 - `("custom_command", "*")` -> `_build_custom_command_payload(...)`
 
 If no mapping exists for the submitted classifier/action, the API rejects it with `400`.
@@ -132,7 +139,7 @@ This creates a `ServerToAgentCommand` payload for restart.
 
 `_build_custom_command_payload(...)` constructs `ServerToAgent.custom_message`.
 
-For `classifier=custom` and `action=chatopcommand`, the server builds a `ChatOpCommand` object via the command factory and uses `to_custom_message()`.
+For a legacy pair request with `classifier=custom` and `action=chatopcommand`, the server resolves the entry-point adapter, builds a `ChatOpCommand` object, and uses `to_custom_message()`.
 
 `ChatOpCommand` payload behavior:
 
@@ -142,7 +149,7 @@ For `classifier=custom` and `action=chatopcommand`, the server builds a `ChatOpC
   - `request`
 - `data` is set to UTF-8 bytes of the full key/value dictionary JSON.
 
-For `classifier=custom` and `action=shutdownagent`, the server builds a `CommandShutdownAgent` object via the command factory and uses `to_custom_message()`.
+For a legacy pair request with `classifier=custom` and `action=shutdownagent`, the server resolves the entry-point adapter, builds a `CommandShutdownAgent` object, and uses `to_custom_message()`.
 
 `CommandShutdownAgent` payload behavior:
 

@@ -68,7 +68,7 @@ including `service_instance_id`, `client_version`, `host_name`, `host_ip`, and
 | GET | `/api/settings/diagnostic` | Get diagnostic and state-persistence status metadata for UI feature-gating/health display. |
 | GET | `/api/settings/server-opamp-config` | View the resolved provider JSON config when diagnostic mode is enabled. |
 | GET | `/api/metrics/graphs` | Get current gauge values and optional retained gauge-series history for internal dashboard views. |
-| POST | `/api/settings/state/save` | Force an immediate provider state snapshot save (when persistence is enabled). |
+| POST | `/api/settings/state/save` | Save provider state when persistence is enabled; returns a JSON file path or SQLite snapshot ID. |
 | GET | `/api/settings/client` | Get global client settings. |
 | PUT | `/api/settings/client` | Update global client settings. |
 | GET | `/api/help/global-settings` | Get shared help text for Global Settings labels/tooltips. |

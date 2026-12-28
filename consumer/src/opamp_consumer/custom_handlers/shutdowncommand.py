@@ -38,8 +38,16 @@ DISCONNECT_JOIN_GRACE_SECONDS = 0.5  # Additional wait for helper-thread shutdow
 
 
 class ShutdownCommand(CustomMessageHandlerInterface):
-    """Handle shutdown-agent custom command messages from the provider."""
+    """Handle shutdown-agent custom command messages from the provider.
 
+    Attributes:
+        entry_point_managed: Exclude this bundled handler from folder scanning.
+        _data: Consumer runtime data whose heartbeat is stopped during shutdown.
+        _last_message: Last received command payload for diagnostics.
+        _last_message_type: Last received custom-message type for diagnostics.
+    """
+
+    entry_point_managed = True  # Entry-point registration replaces folder scanning.
     def __init__(self) -> None:
         """Initialize runtime state used to execute shutdown custom commands."""
         super().__init__()
